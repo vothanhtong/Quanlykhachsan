@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
 from .models import ChiTietDatPhong, DatPhong, HoaDon, KhachHang, Phong, SuDungDichVu
@@ -260,3 +260,26 @@ def loc_don_dat(*, tu_khoa="", tu_ngay=None, den_ngay=None, trang_thai=""):
             dieu_kien |= Q(khach__sdt__contains=so) | Q(pk=int(so))
         don = don.filter(dieu_kien)
     return don
+
+
+def doanh_thu_theo_ngay(tu_ngay, den_ngay):
+    """Doanh thu từng ngày từ tu_ngay đến den_ngay (tính cả hai đầu).
+
+    Doanh thu tính vào ngày lập hóa đơn (ngày check-out) theo giờ Việt Nam. Ngày không có hóa đơn
+    vẫn có mặt với số 0 để trục thời gian liền mạch. Trả về {"cac_ngay": [...], "tong": {...}}.
+    """
+    theo_ngay = {
+        r["ngay"]: r
+        for r in HoaDon.objects.filter(lap_luc__date__gte=tu_ngay, lap_luc__date__lte=den_ngay)
+        .annotate(ngay=TruncDate("lap_luc"))  # TruncDate đổi sang giờ Việt Nam (TIME_ZONE) rồi mới cắt lấy ngày
+        .values("ngay")
+        .annotate(so_hd=Count("id"), tien_phong=Sum("tien_phong"), tien_dich_vu=Sum("tien_dich_vu"), tong=Sum("tong"))
+    }
+    so_khong = {"so_hd": 0, "tien_phong": 0, "tien_dich_vu": 0, "tong": 0}
+    cac_ngay = []
+    ngay = tu_ngay
+    while ngay <= den_ngay:
+        r = theo_ngay.get(ngay, so_khong)
+        cac_ngay.append({"ngay": ngay, **{k: r[k] for k in so_khong}})
+        ngay += timedelta(days=1)
+    return {"cac_ngay": cac_ngay, "tong": {k: sum(d[k] for d in cac_ngay) for k in so_khong}}

@@ -1,3 +1,5 @@
+import calendar
+import csv
 from datetime import date, timedelta
 
 from django.contrib import messages
@@ -5,12 +7,14 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import DichVuForm, KhachForm, LocDonForm, SuaKhachForm, TimPhongForm
+from .forms import DichVuForm, KhachForm, KhoangNgayForm, LocDonForm, SuaKhachForm, TimPhongForm
 from .models import DatPhong, HoaDon, KhachHang, Phong
 
 
@@ -178,12 +182,49 @@ def hoa_don(request, pk):
 @login_required
 @permission_required("hotel.xem_bao_cao", raise_exception=True)
 def bao_cao(request):
-    theo_thang = (
+    form = KhoangNgayForm.tu_tham_so(request.GET)
+    khoang = services.doanh_thu_theo_ngay(**form.cleaned_data) if form.is_valid() else None
+    bieu_do = None
+    if khoang and khoang["tong"]["so_hd"]:
+        # Số liệu cho Chart.js; template đưa sang JavaScript bằng json_script (an toàn, không chèn chuỗi vào mã).
+        bieu_do = {
+            "nhan": [d["ngay"].strftime("%d/%m") for d in khoang["cac_ngay"]],
+            "ngay": [d["ngay"].strftime("%d/%m/%Y") for d in khoang["cac_ngay"]],
+            "phong": [d["tien_phong"] for d in khoang["cac_ngay"]],
+            "dich_vu": [d["tien_dich_vu"] for d in khoang["cac_ngay"]],
+            "so_hd": [d["so_hd"] for d in khoang["cac_ngay"]],
+        }
+    theo_thang = list(
         HoaDon.objects.annotate(thang=TruncMonth("lap_luc"))
         .values("thang")
         .annotate(so_hd=Count("id"), phong=Sum("tien_phong"), dich_vu=Sum("tien_dich_vu"), doanh_thu=Sum("tong"))
         .order_by("-thang")
     )
+    for t in theo_thang:  # bấm vào một tháng để chọn cả tháng đó
+        dau = t["thang"].date()
+        t["tu"], t["den"] = dau, dau.replace(day=calendar.monthrange(dau.year, dau.month)[1])
     return render(request, "hotel/bao_cao.html", {
+        "form": form, "khoang": khoang, "bieu_do": bieu_do,
         "theo_thang": theo_thang, "cao_nhat": max((t["doanh_thu"] for t in theo_thang), default=1) or 1,
     })
+
+
+@login_required
+@permission_required("hotel.xem_bao_cao", raise_exception=True)
+def bao_cao_csv(request):
+    """Tải số liệu từng ngày của khoảng đang xem. UTF-8 có BOM để Excel hiện đúng tiếng Việt."""
+    form = KhoangNgayForm.tu_tham_so(request.GET)
+    if not form.is_valid():
+        return redirect(f"{reverse('bao_cao')}?{request.GET.urlencode()}")  # quay lại trang Doanh thu để thấy lỗi
+    tu, den = form.cleaned_data["tu_ngay"], form.cleaned_data["den_ngay"]
+    khoang = services.doanh_thu_theo_ngay(tu, den)
+    tra_ve = HttpResponse(content_type="text/csv; charset=utf-8")
+    tra_ve["Content-Disposition"] = f'attachment; filename="doanh-thu_{tu.isoformat()}_{den.isoformat()}.csv"'
+    tra_ve.write("\ufeff")  # BOM: dấu hiệu UTF-8 ở đầu file, thiếu nó Excel hiện tiếng Việt thành chữ lỗi
+    ghi = csv.writer(tra_ve)
+    ghi.writerow(["Ngày", "Số hóa đơn", "Tiền phòng", "Tiền dịch vụ", "Tổng"])
+    for d in khoang["cac_ngay"]:  # ngày dạng năm-tháng-ngày, tiền là số nguyên: Excel ở vùng nào cũng đọc đúng
+        ghi.writerow([d["ngay"].isoformat(), d["so_hd"], d["tien_phong"], d["tien_dich_vu"], d["tong"]])
+    t = khoang["tong"]
+    ghi.writerow(["Tổng cộng", t["so_hd"], t["tien_phong"], t["tien_dich_vu"], t["tong"]])
+    return tra_ve

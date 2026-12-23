@@ -17,4 +17,5 @@ urlpatterns = [
     path("khach-hang/<int:pk>/sua/", views.khach_hang_sua, name="khach_hang_sua"),
     path("hoa-don/<int:pk>/", views.hoa_don, name="hoa_don"),
     path("bao-cao/", views.bao_cao, name="bao_cao"),
+    path("bao-cao/csv/", views.bao_cao_csv, name="bao_cao_csv"),
 ]

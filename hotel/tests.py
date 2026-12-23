@@ -1,6 +1,8 @@
 """Chạy: python manage.py test"""
+import csv
+import io
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from io import StringIO
 
 from django.core.management import call_command
@@ -10,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import services
-from .forms import LocDonForm
+from .forms import KhoangNgayForm, LocDonForm
 from .models import ChiTietDatPhong, DatPhong, DichVu, HoaDon, KhachHang, LoaiPhong, Phong
 
 
@@ -344,3 +346,104 @@ class KhachSanTest(TestCase):
         for trang in ["abc", "999", "-1"]:
             with self.subTest(trang=trang):
                 self.assertEqual(self.client.get(url, {**loc, "trang": trang}).status_code, 200)
+
+    # --- Mục 3: Doanh thu ---
+
+    def tao_hoa_don(self, luc, tien_phong, tien_dich_vu):
+        """Hóa đơn lập đúng thời điểm `luc` (giờ Việt Nam), gắn với một đơn đã trả phòng."""
+        so = HoaDon.objects.count()
+        ngay = timezone.localtime(luc).date()
+        don = self.tao_don(f"Khách HĐ {so}", f"0933{so:06d}", ["101"], ngay - timedelta(days=1), ngay, "DA_TRA")
+        hd = HoaDon.objects.create(
+            dat_phong=don, tien_phong=tien_phong, tien_dich_vu=tien_dich_vu, tong=tien_phong + tien_dich_vu,
+            nguoi_lap=User.objects.get(username="quanly"),
+        )
+        HoaDon.objects.filter(pk=hd.pk).update(lap_luc=luc)  # lap_luc tự điền giờ hiện tại nên phải sửa sau
+        return hd
+
+    @staticmethod
+    def gio_vn(*so):
+        return timezone.make_aware(datetime(*so))  # TIME_ZONE = Asia/Ho_Chi_Minh
+
+    def test_doanh_thu_theo_ngay(self):
+        self.tao_hoa_don(self.gio_vn(2025, 3, 29, 10, 0), 500_000, 0)
+        self.tao_hoa_don(self.gio_vn(2025, 3, 31, 8, 0), 350_000, 10_000)
+        self.tao_hoa_don(self.gio_vn(2025, 3, 31, 23, 30), 1_000_000, 60_000)  # cuối ngày 31/3
+        self.tao_hoa_don(self.gio_vn(2025, 4, 1, 0, 30), 900_000, 0)  # = 17:30 ngày 31/3 giờ UTC, phải thuộc 1/4
+        self.tao_hoa_don(self.gio_vn(2025, 3, 27, 12, 0), 777, 0)  # ngoài khoảng
+        self.tao_hoa_don(self.gio_vn(2025, 4, 2, 9, 0), 888, 0)  # ngoài khoảng
+
+        kq = services.doanh_thu_theo_ngay(date(2025, 3, 28), date(2025, 4, 1))
+        self.assertEqual([d["ngay"] for d in kq["cac_ngay"]], [date(2025, 3, 28) + timedelta(days=i) for i in range(5)])
+        theo = {d["ngay"]: d for d in kq["cac_ngay"]}
+        self.assertEqual(theo[date(2025, 3, 28)], {"ngay": date(2025, 3, 28), "so_hd": 0, "tien_phong": 0, "tien_dich_vu": 0, "tong": 0})
+        self.assertEqual((theo[date(2025, 3, 31)]["so_hd"], theo[date(2025, 3, 31)]["tong"]), (2, 1_420_000))
+        self.assertEqual((theo[date(2025, 4, 1)]["so_hd"], theo[date(2025, 4, 1)]["tong"]), (1, 900_000))
+        self.assertEqual(kq["tong"], {"so_hd": 4, "tien_phong": 2_750_000, "tien_dich_vu": 70_000, "tong": 2_820_000})
+        self.assertEqual(services.doanh_thu_theo_ngay(date(2025, 3, 31), date(2025, 3, 31))["tong"]["so_hd"], 2)
+
+    def test_form_khoang_ngay(self):
+        for du_lieu, loi in [
+            ({"tu_ngay": "2025-03-10", "den_ngay": "2025-03-09"}, "Ngày “đến” phải bằng hoặc sau ngày “từ”"),
+            ({"tu_ngay": "2024-01-01", "den_ngay": "2025-01-01"}, "tối đa 366 ngày, bạn đang chọn 367 ngày"),
+            ({"tu_ngay": "abc"}, "Ngày không hợp lệ"),
+            ({"den_ngay": "2025-13-01"}, "Ngày không hợp lệ"),
+        ]:
+            with self.subTest(du_lieu=du_lieu):
+                form = KhoangNgayForm.tu_tham_so(du_lieu)
+                self.assertFalse(form.is_valid())
+                self.assertIn(loi, str(form.errors))
+        self.assertTrue(KhoangNgayForm.tu_tham_so({"tu_ngay": "2024-01-01", "den_ngay": "2024-12-31"}).is_valid())  # đúng 366 ngày
+        for trong in [{}, {"tu_ngay": "", "den_ngay": ""}]:  # bỏ trống: từ ngày 1 tháng này đến hôm nay
+            with self.subTest(du_lieu=trong):
+                form = KhoangNgayForm.tu_tham_so(trong)
+                self.assertTrue(form.is_valid())
+                self.assertEqual((form.cleaned_data["tu_ngay"], form.cleaned_data["den_ngay"]), (self.hom_nay.replace(day=1), self.hom_nay))
+
+    def test_trang_doanh_thu(self):
+        url, url_csv = reverse("bao_cao"), reverse("bao_cao_csv")
+        for u in [url, url_csv]:  # chưa đăng nhập -> trang đăng nhập; lễ tân -> 403
+            with self.subTest(url=u):
+                self.assertRedirects(self.client.get(u), f"{reverse('login')}?next={u}")
+        self.client.force_login(User.objects.get(username="letan"))
+        for u in [url, url_csv]:
+            with self.subTest(url=u):
+                self.assertEqual(self.client.get(u).status_code, 403)
+
+        self.client.force_login(User.objects.get(username="quanly"))
+        self.assertContains(self.client.get(url), f'value="{self.hom_nay.replace(day=1).isoformat()}"')  # mặc định
+        self.tao_hoa_don(self.gio_vn(2025, 3, 29, 9, 0), 500_000, 0)
+        self.tao_hoa_don(self.gio_vn(2025, 3, 31, 23, 30), 1_000_000, 60_000)
+        khoang = {"tu_ngay": "2025-03-28", "den_ngay": "2025-04-01"}
+        r = self.client.get(url, khoang)
+        for chu in ["1.500.000 đ", "60.000 đ", "1.560.000 đ", 'id="du-lieu-bieu-do"', "chart.js@4.6.3", 'integrity="sha384-',
+                    f"{url_csv}?tu_ngay=2025-03-28&amp;den_ngay=2025-04-01", "?tu_ngay=2025-03-01&amp;den_ngay=2025-03-31"]:
+            with self.subTest(chu=chu):
+                self.assertContains(r, chu)
+        bd = r.context["bieu_do"]
+        self.assertEqual(bd["nhan"], ["28/03", "29/03", "30/03", "31/03", "01/04"])
+        self.assertEqual((bd["phong"], bd["dich_vu"], bd["so_hd"]), ([0, 500_000, 0, 1_000_000, 0], [0, 0, 0, 60_000, 0], [0, 1, 0, 1, 0]))
+
+        # Khoảng không có hóa đơn: báo, không tải Chart.js
+        r = self.client.get(url, {"tu_ngay": "2025-01-01", "den_ngay": "2025-01-31"})
+        self.assertContains(r, "Chưa có hóa đơn trong khoảng này")
+        self.assertNotContains(r, "chart.js@")
+        # Khoảng sai: báo lỗi, không tính
+        r = self.client.get(url, {"tu_ngay": "2025-03-10", "den_ngay": "2025-03-01"})
+        self.assertContains(r, "phải bằng hoặc sau ngày")
+        self.assertIsNone(r.context["khoang"])
+
+        # CSV
+        r = self.client.get(url_csv, khoang)
+        self.assertEqual(r["Content-Type"], "text/csv; charset=utf-8")
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="doanh-thu_2025-03-28_2025-04-01.csv"')
+        self.assertTrue(r.content.startswith(b"\xef\xbb\xbf"))  # BOM UTF-8
+        dong = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
+        self.assertEqual(dong[0], ["Ngày", "Số hóa đơn", "Tiền phòng", "Tiền dịch vụ", "Tổng"])
+        self.assertEqual(len(dong), 1 + 5 + 1)
+        self.assertEqual(dong[4], ["2025-03-31", "1", "1000000", "60000", "1060000"])
+        self.assertEqual(dong[-1], ["Tổng cộng", "2", "1500000", "60000", "1560000"])
+        # CSV với khoảng sai: quay về trang Doanh thu kèm lỗi
+        r = self.client.get(url_csv, {"tu_ngay": "2025-03-10", "den_ngay": "2025-03-01"}, follow=True)
+        self.assertRedirects(r, f"{url}?tu_ngay=2025-03-10&den_ngay=2025-03-01")
+        self.assertContains(r, "phải bằng hoặc sau ngày")

@@ -1,13 +1,58 @@
 {% extends "hotel/base.html" %}
-{% load tien %}
+{% load tien static %}
 {% block title %}Doanh thu{% endblock %}
 {% block content %}
-<div class="dau"><h1>Doanh thu theo tháng</h1></div>
+<div class="dau"><h1>Doanh thu</h1></div>
+<form method="get" class="tam mb-3" aria-label="Chọn khoảng ngày">
+  <div class="row g-3 align-items-end">
+    <div class="col-12 col-sm-6 col-lg-3">{{ form.tu_ngay.label_tag }}{{ form.tu_ngay }}</div>
+    <div class="col-12 col-sm-6 col-lg-3">{{ form.den_ngay.label_tag }}{{ form.den_ngay }}</div>
+    <div class="col-12 col-lg-6 d-flex flex-wrap gap-2">
+      <button class="btn btn-primary">Xem</button>
+      {% if khoang %}<a class="btn btn-vien" href="{% url 'bao_cao_csv' %}?tu_ngay={{ form.cleaned_data.tu_ngay|date:'Y-m-d' }}&amp;den_ngay={{ form.cleaned_data.den_ngay|date:'Y-m-d' }}">Xuất CSV</a>{% endif %}
+    </div>
+  </div>
+  {{ form.tu_ngay.errors }}{{ form.den_ngay.errors }}
+</form>
+
+{% if khoang %}
+<ul class="tom-tat so">
+  <li><strong>{{ khoang.tong.so_hd }}</strong>hóa đơn</li>
+  <li><strong>{{ khoang.tong.tien_phong|vnd }} đ</strong>tiền phòng</li>
+  <li><strong>{{ khoang.tong.tien_dich_vu|vnd }} đ</strong>tiền dịch vụ</li>
+  <li><strong>{{ khoang.tong.tong|vnd }} đ</strong>tổng doanh thu</li>
+</ul>
+<section class="tam mb-4">
+  <h2>Doanh thu theo ngày, {{ form.cleaned_data.tu_ngay|date:"d/m/Y" }} đến {{ form.cleaned_data.den_ngay|date:"d/m/Y" }}</h2>
+  {% if bieu_do %}
+  <div class="bieu-do"><canvas id="bieu-do-doanh-thu" role="img" aria-label="Biểu đồ cột chồng tiền phòng và tiền dịch vụ theo ngày. Số liệu chi tiết ở bảng ngay bên dưới."></canvas></div>
+  <p id="bieu-do-loi" class="phu" hidden>Không tải được thư viện vẽ biểu đồ (máy cần có mạng). Số liệu vẫn có trong bảng bên dưới.</p>
+  {{ bieu_do|json_script:"du-lieu-bieu-do" }}
+  <details id="bang-so-lieu" class="mt-3">
+    <summary>Xem số liệu từng ngày</summary>
+    <div class="table-responsive mt-2"><table class="table table-sm so">
+      <thead><tr><th>Ngày</th><th class="text-end">Hóa đơn</th><th class="text-end">Tiền phòng</th><th class="text-end">Dịch vụ</th><th class="text-end">Tổng (đ)</th></tr></thead>
+      <tbody>
+      {% for d in khoang.cac_ngay %}
+        <tr><td>{{ d.ngay|date:"d/m/Y" }}</td><td class="text-end">{{ d.so_hd }}</td><td class="text-end">{{ d.tien_phong|vnd }}</td>
+          <td class="text-end">{{ d.tien_dich_vu|vnd }}</td><td class="text-end">{{ d.tong|vnd }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </details>
+  {% else %}
+  <p class="mb-0">Chưa có hóa đơn trong khoảng này. Doanh thu được ghi nhận khi check-out.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<h2>Doanh thu theo tháng</h2>
 <div class="tam table-responsive"><table class="table align-middle so">
-  <thead><tr><th>Tháng</th><th style="width: 30%"><span class="visually-hidden">So sánh</span></th><th class="text-end">Hóa đơn</th><th class="text-end">Tiền phòng</th><th class="text-end">Dịch vụ</th><th class="text-end">Tổng (đ)</th></tr></thead>
+  <thead><tr><th>Tháng</th><th class="d-none d-md-table-cell" style="width: 30%"><span class="visually-hidden">So sánh</span></th><th class="text-end">Hóa đơn</th><th class="text-end">Tiền phòng</th><th class="text-end">Dịch vụ</th><th class="text-end">Tổng (đ)</th></tr></thead>
   <tbody>
   {% for t in theo_thang %}
-    <tr><td>{{ t.thang|date:"m/Y" }}</td><td><div class="cot-tien" style="width: {% widthratio t.doanh_thu cao_nhat 100 %}%"></div></td>
+    <tr><td><a href="?tu_ngay={{ t.tu|date:'Y-m-d' }}&amp;den_ngay={{ t.den|date:'Y-m-d' }}" title="Xem từng ngày của tháng {{ t.thang|date:'m/Y' }}">{{ t.thang|date:"m/Y" }}</a></td>
+      <td class="d-none d-md-table-cell"><div class="cot-tien" style="width: {% widthratio t.doanh_thu cao_nhat 100 %}%"></div></td>
       <td class="text-end">{{ t.so_hd }}</td><td class="text-end">{{ t.phong|vnd }}</td><td class="text-end">{{ t.dich_vu|vnd }}</td>
       <td class="text-end"><strong>{{ t.doanh_thu|vnd }}</strong></td></tr>
   {% empty %}<tr><td colspan="6">Chưa có hóa đơn. Doanh thu xuất hiện sau lần check-out đầu tiên.</td></tr>
@@ -15,3 +60,7 @@
   </tbody>
 </table></div>
 {% endblock %}
+{% block script %}{% if bieu_do %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+<script src="{% static 'hotel/bieu_do.js' %}"></script>
+{% endif %}{% endblock %}
