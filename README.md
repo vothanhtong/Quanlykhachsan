@@ -13,7 +13,16 @@ python manage.py tao_du_lieu_mau
 python manage.py runserver
 ```
 
-Mở http://127.0.0.1:8000. Lệnh `tao_du_lieu_mau` in ra tài khoản quản lý và lễ tân để đăng nhập.
+Mở http://127.0.0.1:8000 và đăng nhập bằng một trong hai tài khoản mẫu do lệnh `tao_du_lieu_mau` tạo:
+
+| Vai trò | Tên đăng nhập | Mật khẩu | Được dùng |
+|---|---|---|---|
+| Quản lý | `quanly` | `Quanly@2026` | Mọi trang, gồm Doanh thu và Danh mục (`/admin/`) |
+| Lễ tân | `letan` | `Letan@2026` | Lịch phòng, Đơn đặt, Đặt phòng, Khách hàng; không xem được Doanh thu |
+
+Hai tài khoản này chỉ để chạy thử trên máy cá nhân: lệnh `tao_du_lieu_mau` không chạy khi `DEBUG` tắt.
+Khi đưa lên server, hãy tạo tài khoản thật với mật khẩu khác.
+
 Giao diện tải Bootstrap và phông chữ từ CDN nên máy cần có mạng.
 
 Chạy kiểm thử: `python manage.py test`
