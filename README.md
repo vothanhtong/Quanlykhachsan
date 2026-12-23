@@ -4,16 +4,25 @@ Django 5.2, Bootstrap 5, mặc định dùng SQLite nên không cần cài cơ s
 
 ## Chạy lần đầu
 
+Máy cần Python 3.10 trở lên và có mạng, vì giao diện tải Bootstrap và phông chữ từ CDN.
+Mở Terminal (Windows: Command Prompt) trong thư mục dự án, tức thư mục có file `manage.py`, rồi chạy lần lượt:
+
 ```bash
-python3 -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py tao_du_lieu_mau
-python manage.py runserver
+python3 -m venv venv               # tạo môi trường riêng cho dự án (Windows: python -m venv venv)
+source venv/bin/activate           # bật môi trường (Windows: venv\Scripts\activate)
+pip install -r requirements.txt    # cài Django
+python manage.py migrate           # tạo các bảng trong cơ sở dữ liệu
+python manage.py tao_du_lieu_mau   # tạo 9 phòng, 4 dịch vụ và 2 tài khoản mẫu
+python manage.py runserver         # chạy web
 ```
 
-Mở http://127.0.0.1:8000 và đăng nhập bằng một trong hai tài khoản mẫu do lệnh `tao_du_lieu_mau` tạo:
+Khi thấy dòng `Starting development server at http://127.0.0.1:8000/`, mở trình duyệt vào http://127.0.0.1:8000.
+Dừng server bằng **Ctrl + C**.
+
+Khi chép dự án sang máy khác, không chép thư mục `venv` (chỉ chạy được trên máy đã tạo ra nó) và file `db.sqlite3`.
+Ở máy mới, chạy lại các lệnh trên.
+
+## Tài khoản mẫu
 
 | Vai trò | Tên đăng nhập | Mật khẩu | Được dùng |
 |---|---|---|---|
@@ -23,9 +32,45 @@ Mở http://127.0.0.1:8000 và đăng nhập bằng một trong hai tài khoản
 Hai tài khoản này chỉ để chạy thử trên máy cá nhân: lệnh `tao_du_lieu_mau` không chạy khi `DEBUG` tắt.
 Khi đưa lên server, hãy tạo tài khoản thật với mật khẩu khác.
 
-Giao diện tải Bootstrap và phông chữ từ CDN nên máy cần có mạng.
+## Những lần chạy sau
 
-Chạy kiểm thử: `python manage.py test`
+Môi trường đã cài rồi, mỗi lần chỉ cần bật lại và chạy server:
+
+```bash
+cd thư-mục-dự-án
+source venv/bin/activate           # Windows: venv\Scripts\activate
+python manage.py runserver
+```
+
+Đầu dòng lệnh hiện `(venv)` nghĩa là môi trường đã bật.
+Muốn chạy ở cổng khác: `python manage.py runserver 8001`, rồi mở http://127.0.0.1:8001.
+
+## Chạy kiểm thử
+
+Bật môi trường như trên rồi chạy `python manage.py test`. Kết quả đúng kết thúc bằng dòng `OK`.
+
+## Lỗi thường gặp
+
+| Lỗi | Cách sửa |
+|---|---|
+| `No module named 'django'` | Chưa bật môi trường: chạy `source venv/bin/activate` (Windows: `venv\Scripts\activate`) |
+| `command not found: python` | Chưa bật môi trường. Bật `venv` trước, hoặc dùng `python3` |
+| Windows báo không tìm thấy `python` | Cài Python từ python.org, nhớ tích ô "Add python.exe to PATH" khi cài |
+| PowerShell báo không được chạy script khi bật `venv` | Dùng Command Prompt (cmd) thay cho PowerShell, hoặc chạy một lần `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| `That port is already in use` | Đang có server khác chạy: tắt nó bằng Ctrl + C, hoặc chạy `python manage.py runserver 8001` |
+| `no such table` | Chưa tạo bảng: chạy `python manage.py migrate` |
+| Đăng nhập báo sai | Chưa tạo tài khoản mẫu: chạy `python manage.py tao_du_lieu_mau` |
+| Trang hiện chữ trơn, không có màu | Máy không có mạng nên không tải được Bootstrap và phông chữ |
+
+## Xóa dữ liệu để làm lại từ đầu
+
+Các lệnh sau **xóa toàn bộ dữ liệu** (đơn đặt, khách, hóa đơn) rồi tạo lại dữ liệu mẫu:
+
+```bash
+rm db.sqlite3                      # Windows: del db.sqlite3
+python manage.py migrate
+python manage.py tao_du_lieu_mau
+```
 
 ## Đọc code theo thứ tự này
 
