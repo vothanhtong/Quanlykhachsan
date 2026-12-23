@@ -1,0 +1,13 @@
+{% comment %}
+Phân trang dùng chung. Gọi: {% include "hotel/_phan_trang.html" with trang_ds=<đối tượng trang của Paginator> %}
+{% querystring %} giữ nguyên mọi tham số đang có trên đường dẫn (từ khóa, ngày, trạng thái), chỉ đổi số trang.
+{% endcomment %}
+{% if trang_ds.paginator.num_pages > 1 %}
+<nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Phân trang">
+  {% if trang_ds.has_previous %}<a class="btn btn-vien" href="{% querystring trang=trang_ds.previous_page_number %}">‹ Trang trước</a>
+  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">‹ Trang trước</span>{% endif %}
+  <span class="phu so">Trang {{ trang_ds.number }}/{{ trang_ds.paginator.num_pages }}</span>
+  {% if trang_ds.has_next %}<a class="btn btn-vien" href="{% querystring trang=trang_ds.next_page_number %}">Trang sau ›</a>
+  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">Trang sau ›</span>{% endif %}
+</nav>
+{% endif %}

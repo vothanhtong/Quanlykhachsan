@@ -17,6 +17,16 @@ class LoiNghiepVu(Exception):
     """Lỗi do vi phạm quy tắc, nội dung được hiển thị cho người dùng."""
 
 
+def _bo_dau_ngan_cach(chuoi):
+    """Bỏ dấu cách, dấu chấm, gạch ngang người dùng gõ trong số: "0901 234.567" -> "0901234567"."""
+    return re.sub(r"[\s.\-]", "", chuoi)
+
+
+def _la_so(chuoi):
+    """Chỉ gồm chữ số 0-9. Không dùng riêng isdigit(): "²".isdigit() là True nhưng int("²") báo lỗi."""
+    return chuoi.isascii() and chuoi.isdigit()
+
+
 def phong_trong(ngay_nhan, ngay_tra):
     """Phòng không có đơn nào trùng khoảng ngày.
 
@@ -173,7 +183,7 @@ def tim_khach_hang(tu_khoa=""):
     tu_khoa = tu_khoa.strip()
     if tu_khoa:
         dieu_kien = Q(ho_ten__icontains=tu_khoa)
-        so = re.sub(r"[\s.\-]", "", tu_khoa)  # "0901 234.567" -> "0901234567"
+        so = _bo_dau_ngan_cach(tu_khoa)
         if so:
             dieu_kien |= Q(sdt__contains=so)
         khach = khach.filter(dieu_kien)
@@ -214,3 +224,39 @@ def sua_khach_hang(pk, *, ho_ten, sdt, so_giay_to):
     except IntegrityError:
         raise LoiNghiepVu(f"Số {sdt} vừa được lưu cho khách khác. Hãy kiểm tra lại số.") from None
     return khach
+
+
+def loc_don_dat(*, tu_khoa="", tu_ngay=None, den_ngay=None, trang_thai=""):
+    """Lọc đơn đặt. Các điều kiện kết hợp với nhau (VÀ); mỗi đơn chỉ ra một dòng.
+
+    tu_khoa: "#12" chỉ tìm đúng đơn số 12. Chữ: một phần tên khách hoặc đúng số phòng.
+    Số (bỏ qua dấu cách, dấu chấm): thêm mã đơn và một phần số điện thoại.
+    tu_ngay, den_ngay: khoảng ngày nhận, tính cả hai đầu; bỏ trống đầu nào thì không giới hạn đầu đó.
+    trang_thai: mã trạng thái; giá trị lạ thì bỏ qua.
+    """
+    don = (
+        DatPhong.objects.select_related("khach").prefetch_related("chi_tiet__phong")
+        .order_by("-tao_luc", "-pk")  # đơn tạo gần nhất lên đầu
+    )
+    if trang_thai in TT.values:
+        don = don.filter(trang_thai=trang_thai)
+    if tu_ngay:
+        don = don.filter(ngay_nhan__gte=tu_ngay)
+    if den_ngay:
+        don = don.filter(ngay_nhan__lte=den_ngay)
+
+    tu_khoa = tu_khoa.strip()
+    if tu_khoa.startswith("#"):
+        ma = tu_khoa[1:].strip()
+        return don.filter(pk=int(ma)) if _la_so(ma) else don.none()
+    if tu_khoa:
+        # Tìm theo phòng bằng truy vấn con. Nếu nối thẳng sang bảng chi tiết (chi_tiet__phong__...),
+        # đơn có 2 phòng sẽ thành 2 dòng trong kết quả.
+        co_phong = ChiTietDatPhong.objects.filter(phong__so_phong__iexact=tu_khoa).values("dat_phong_id")
+        dieu_kien = Q(khach__ho_ten__icontains=tu_khoa) | Q(pk__in=co_phong)
+        so = _bo_dau_ngan_cach(tu_khoa)
+        if _la_so(so):
+            # Số quá lớn so với cột mã đơn thì Django tự trả về rỗng, không báo lỗi.
+            dieu_kien |= Q(khach__sdt__contains=so) | Q(pk=int(so))
+        don = don.filter(dieu_kien)
+    return don

@@ -1,5 +1,6 @@
 """Chạy: python manage.py test"""
-from datetime import timedelta
+import re
+from datetime import date, timedelta
 from io import StringIO
 
 from django.core.management import call_command
@@ -9,7 +10,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import services
-from .models import DatPhong, DichVu, HoaDon, KhachHang, LoaiPhong, Phong
+from .forms import LocDonForm
+from .models import ChiTietDatPhong, DatPhong, DichVu, HoaDon, KhachHang, LoaiPhong, Phong
 
 
 class KhachSanTest(TestCase):
@@ -234,3 +236,111 @@ class KhachSanTest(TestCase):
         c = Client(enforce_csrf_checks=True)
         c.force_login(User.objects.get(username="letan"))
         self.assertEqual(c.post(sua, {"ho_ten": "Y", "sdt": "0900000066"}).status_code, 403)
+
+    # --- Mục 2: Đơn đặt ---
+
+    def tao_don(self, ten, sdt, so_phongs, nhan, tra, trang_thai="DA_DAT"):
+        """Tạo đơn thẳng vào cơ sở dữ liệu để chọn được ngày bất kỳ (chỉ dùng làm dữ liệu test)."""
+        khach, _ = KhachHang.objects.get_or_create(sdt=sdt, defaults={"ho_ten": ten})
+        don = DatPhong.objects.create(khach=khach, ngay_nhan=nhan, ngay_tra=tra, trang_thai=trang_thai)
+        ChiTietDatPhong.objects.bulk_create(
+            ChiTietDatPhong(dat_phong=don, phong=p, gia=p.loai.gia_dem)
+            for p in Phong.objects.filter(so_phong__in=so_phongs)
+        )
+        return don
+
+    def test_loc_don_tim_kiem(self):
+        d = date(2025, 3, 10)
+        lan = self.tao_don("Trần Thị Lan", "0901234567", ["201", "202"], d, d + timedelta(days=2))
+        binh = self.tao_don("Lê Văn Bình", "0988777666", ["101"], d, d + timedelta(days=1))
+
+        def tim(tu_khoa):
+            return list(services.loc_don_dat(tu_khoa=tu_khoa))
+
+        # Đúng
+        for tu_khoa, mong_doi in [
+            (f"#{lan.pk}", [lan]), (f"# {binh.pk}", [binh]),  # mã đơn
+            ("thị lan", [lan]), ("0901 234", [lan]), ("0901.234.567", [lan]),  # tên, số điện thoại
+            ("201", [lan]), ("202", [lan]), ("101", [binh]),  # số phòng
+        ]:
+            with self.subTest(tu_khoa=tu_khoa):
+                self.assertEqual(tim(tu_khoa), mong_doi)
+        self.assertIn(binh, tim(str(binh.pk)))  # số không có # vẫn khớp mã đơn
+        # Sai: không khớp, không lỗi
+        for tu_khoa in ["#abc", "#", "#99999", "9" * 30, "#" + "9" * 30, "#²", "²", "Không có ai", "20"]:  # "20" không ra phòng 201
+            with self.subTest(tu_khoa=tu_khoa):
+                self.assertEqual(tim(tu_khoa), [])
+        # Đơn 2 phòng chỉ ra 1 dòng: không lọc, lọc theo tên, lọc theo phòng
+        self.assertEqual(services.loc_don_dat().count(), 2)
+        self.assertEqual(len(tim("Trần")), 1)
+        self.assertEqual(services.loc_don_dat(tu_khoa="Lan").count(), 1)
+
+    def test_loc_don_theo_ngay_va_trang_thai(self):
+        d = date(2025, 3, 10)
+        a = self.tao_don("Khách A", "0911000001", ["101"], d, d + timedelta(days=1))
+        b = self.tao_don("Khách B", "0911000002", ["102"], d + timedelta(days=5), d + timedelta(days=6), "DA_HUY")
+        c = self.tao_don("Khách C", "0911000003", ["103"], d + timedelta(days=10), d + timedelta(days=11))
+
+        def loc(**kw):
+            return set(services.loc_don_dat(**kw))
+
+        self.assertEqual(loc(tu_ngay=d, den_ngay=d + timedelta(days=5)), {a, b})  # tính cả hai đầu
+        self.assertEqual(loc(tu_ngay=d + timedelta(days=5)), {b, c})  # chỉ có "từ"
+        self.assertEqual(loc(den_ngay=d + timedelta(days=4)), {a})  # chỉ có "đến"
+        self.assertEqual(loc(tu_ngay=d, den_ngay=d + timedelta(days=5), trang_thai="DA_HUY"), {b})
+        self.assertEqual(loc(tu_khoa="Khách", trang_thai="DA_DAT", tu_ngay=d + timedelta(days=1)), {c})
+        self.assertEqual(loc(trang_thai="KHONG_CO"), {a, b, c})  # trạng thái lạ: bỏ qua
+        self.assertEqual(loc(tu_ngay=d + timedelta(days=20)), set())
+
+    def test_form_loc_don(self):
+        for du_lieu, loi in [
+            ({"tu_ngay": "2025-03-10", "den_ngay": "2025-03-09"}, "Ngày “đến” phải bằng hoặc sau ngày “từ”"),
+            ({"tu_ngay": "10/3/2025x"}, "Ngày không hợp lệ"),
+            ({"den_ngay": "2025-02-30"}, "Ngày không hợp lệ"),
+            ({"q": "x" * 101}, "Từ khóa dài quá"),
+        ]:
+            with self.subTest(du_lieu=du_lieu):
+                form = LocDonForm(du_lieu)
+                self.assertFalse(form.is_valid())
+                self.assertIn(loi, str(form.errors))
+        for du_lieu in [{}, {"tu_ngay": "2025-03-10", "den_ngay": "2025-03-10"}, {"q": "#12", "den_ngay": "2025-03-10"}]:
+            with self.subTest(du_lieu=du_lieu):
+                self.assertTrue(LocDonForm(du_lieu).is_valid())
+
+    def test_trang_don_dat_loc_va_phan_trang(self):
+        url = reverse("dat_phong_ds")
+        self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")  # chưa đăng nhập
+        self.client.force_login(User.objects.get(username="letan"))
+        self.assertContains(self.client.get(url), "Chưa có đơn nào")
+
+        d = date(2025, 3, 1)
+        for i in range(25):
+            self.tao_don(f"Khach {i:02d}", f"0911{i:06d}", ["101"], d + timedelta(days=i), d + timedelta(days=i + 1))
+        hai_phong = self.tao_don("Hai Phong", "0922000000", ["201", "202"], d, d + timedelta(days=1))
+        self.assertEqual(self.client.get(url).content.decode().count(f'href="/dat-phong/{hai_phong.pk}/"'), 1)
+
+        loc = {"q": "Khach", "tu_ngay": "2025-03-01", "trang_thai": "DA_DAT"}
+        r = self.client.get(url, {**loc, "trang": 2})
+        self.assertEqual(len(r.context["dons"]), 5)
+        html = r.content.decode()
+        self.assertIn("Tìm thấy 25 đơn", html)
+        ve_trang_1 = re.search(r'href="([^"]*trang=1[^"]*)"', html).group(1)  # phân trang giữ bộ lọc
+        for phan in ["q=Khach", "tu_ngay=2025-03-01", "trang_thai=DA_DAT"]:
+            self.assertIn(phan, ve_trang_1)
+        da_huy = re.search(r'href="([^"]*trang_thai=DA_HUY[^"]*)"', html).group(1)  # đổi trạng thái giữ ô tìm, ngày
+        self.assertIn("q=Khach", da_huy)
+        self.assertIn("tu_ngay=2025-03-01", da_huy)
+        self.assertNotIn("trang=", da_huy)  # và quay về trang 1
+        tat_ca = re.search(r'href="([^"]*)"[^>]*>Tất cả<', html).group(1)
+        self.assertIn("q=Khach", tat_ca)
+        self.assertNotIn("trang_thai", tat_ca)
+
+        # Sai: bộ lọc không hợp lệ, không khớp, số trang lạ
+        r = self.client.get(url, {"tu_ngay": "2025-03-10", "den_ngay": "2025-03-01"})
+        self.assertContains(r, "phải bằng hoặc sau ngày")
+        self.assertContains(r, "Bộ lọc chưa hợp lệ")
+        self.assertEqual(len(r.context["dons"]), 0)
+        self.assertContains(self.client.get(url, {"q": "khong-co-ai"}), "Không có đơn nào khớp bộ lọc")
+        for trang in ["abc", "999", "-1"]:
+            with self.subTest(trang=trang):
+                self.assertEqual(self.client.get(url, {**loc, "trang": trang}).status_code, 200)

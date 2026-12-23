@@ -26,13 +26,5 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if khachs.paginator.num_pages > 1 %}
-<nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Phân trang">
-  {% if khachs.has_previous %}<a class="btn btn-vien" href="{% querystring trang=khachs.previous_page_number %}">‹ Trang trước</a>
-  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">‹ Trang trước</span>{% endif %}
-  <span class="phu so">Trang {{ khachs.number }}/{{ khachs.paginator.num_pages }}</span>
-  {% if khachs.has_next %}<a class="btn btn-vien" href="{% querystring trang=khachs.next_page_number %}">Trang sau ›</a>
-  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">Trang sau ›</span>{% endif %}
-</nav>
-{% endif %}
+{% include "hotel/_phan_trang.html" with trang_ds=khachs %}
 {% endblock %}

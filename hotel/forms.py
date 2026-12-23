@@ -47,6 +47,27 @@ class SuaKhachForm(KhachForm):
         self.fields["sdt"].help_text = "Từ 9 đến 14 chữ số, viết liền, không có dấu cách."
 
 
+class LocDonForm(BootstrapForm):
+    """Ô tìm và khoảng ngày nhận ở trang Đơn đặt. Mọi ô đều có thể bỏ trống."""
+
+    _NGAY_SAI = {"invalid": "Ngày không hợp lệ. Hãy chọn ngày trong lịch, hoặc nhập theo dạng năm-tháng-ngày."}
+
+    q = forms.CharField(
+        label="Tìm đơn", max_length=100, required=False,
+        error_messages={"max_length": "Từ khóa dài quá. Hãy rút gọn dưới 100 ký tự."},
+        widget=forms.TextInput(attrs={"type": "search", "placeholder": "#12, tên khách, SĐT hoặc số phòng"}),
+    )
+    tu_ngay = forms.DateField(label="Ngày nhận từ", required=False, widget=_o_ngay(), error_messages=_NGAY_SAI)
+    den_ngay = forms.DateField(label="Đến ngày", required=False, widget=_o_ngay(), error_messages=_NGAY_SAI)
+
+    def clean(self):
+        data = super().clean()
+        tu, den = data.get("tu_ngay"), data.get("den_ngay")
+        if tu and den and den < tu:
+            self.add_error("den_ngay", "Ngày “đến” phải bằng hoặc sau ngày “từ”. Hãy đổi một trong hai ngày.")
+        return data
+
+
 class DichVuForm(BootstrapForm):
     dich_vu = forms.ModelChoiceField(label="Dịch vụ", queryset=DichVu.objects.filter(dang_ban=True))
     so_luong = forms.IntegerField(label="Số lượng", min_value=1, max_value=999, initial=1)

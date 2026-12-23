@@ -2,10 +2,24 @@
 {% block title %}Đơn đặt{% endblock %}
 {% block content %}
 <div class="dau"><h1>Đơn đặt</h1><a class="btn btn-primary" href="{% url 'dat_phong_moi' %}">Đặt phòng</a></div>
+<form method="get" class="tam mb-3" role="search" aria-label="Tìm và lọc đơn đặt">
+  {% if trang_thai %}<input type="hidden" name="trang_thai" value="{{ trang_thai }}">{% endif %}
+  <div class="row g-3 align-items-end">
+    <div class="col-12 col-lg-5">{{ loc.q.label_tag }}{{ loc.q }}</div>
+    <div class="col-12 col-sm-6 col-lg-2">{{ loc.tu_ngay.label_tag }}{{ loc.tu_ngay }}</div>
+    <div class="col-12 col-sm-6 col-lg-2">{{ loc.den_ngay.label_tag }}{{ loc.den_ngay }}</div>
+    <div class="col-12 col-lg-3 d-flex flex-wrap gap-2">
+      <button class="btn btn-primary">Lọc</button>
+      {% if dang_loc %}<a class="btn btn-vien" href="{% url 'dat_phong_ds' %}">Xóa bộ lọc</a>{% endif %}
+    </div>
+  </div>
+  {{ loc.q.errors }}{{ loc.tu_ngay.errors }}{{ loc.den_ngay.errors }}
+</form>
 <nav class="loc" aria-label="Lọc theo trạng thái">
-  <a href="?" {% if not trang_thai %}aria-current="true"{% endif %}>Tất cả</a>
-  {% for ma, ten in cac_trang_thai %}<a href="?trang_thai={{ ma }}" {% if trang_thai == ma %}aria-current="true"{% endif %}>{{ ten }}</a>{% endfor %}
+  <a href="{% querystring trang_thai=None trang=None %}" {% if not trang_thai %}aria-current="true"{% endif %}>Tất cả</a>
+  {% for ma, ten in cac_trang_thai %}<a href="{% querystring trang_thai=ma trang=None %}" {% if trang_thai == ma %}aria-current="true"{% endif %}>{{ ten }}</a>{% endfor %}
 </nav>
+{% if dang_loc and loc.is_valid %}<p class="phu" role="status">Tìm thấy {{ dons.paginator.count }} đơn.</p>{% endif %}
 <div class="tam table-responsive"><table class="table table-hover align-middle so">
   <thead><tr><th>Mã</th><th>Khách</th><th>Phòng</th><th>Nhận</th><th>Trả</th><th>Trạng thái</th></tr></thead>
   <tbody>
@@ -17,8 +31,10 @@
       <td>{{ d.ngay_nhan|date:"d/m/Y" }}</td><td>{{ d.ngay_tra|date:"d/m/Y" }}</td>
       <td><span class="nhan {{ d.trang_thai }}">{{ d.get_trang_thai_display }}</span></td>
     </tr>
-  {% empty %}<tr><td colspan="6">Không có đơn nào ở mục này.</td></tr>
+  {% empty %}
+    <tr><td colspan="6">{% if not loc.is_valid %}Bộ lọc chưa hợp lệ, hãy sửa ô báo đỏ ở trên.{% elif dang_loc %}Không có đơn nào khớp bộ lọc. Thử bỏ bớt điều kiện hoặc bấm Xóa bộ lọc.{% else %}Chưa có đơn nào. Bấm Đặt phòng để tạo đơn đầu tiên.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
+{% include "hotel/_phan_trang.html" with trang_ds=dons %}
 {% endblock %}

@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import DichVuForm, KhachForm, SuaKhachForm, TimPhongForm
+from .forms import DichVuForm, KhachForm, LocDonForm, SuaKhachForm, TimPhongForm
 from .models import DatPhong, HoaDon, KhachHang, Phong
 
 
@@ -78,12 +78,21 @@ def dat_phong_moi(request):
 
 @login_required
 def dat_phong_ds(request):
-    don = DatPhong.objects.select_related("khach").prefetch_related("chi_tiet__phong")
+    loc = LocDonForm(request.GET)
     trang_thai = request.GET.get("trang_thai", "")
-    if trang_thai in DatPhong.TrangThai.values:
-        don = don.filter(trang_thai=trang_thai)
+    if trang_thai not in DatPhong.TrangThai.values:
+        trang_thai = ""
+    if loc.is_valid():
+        ket_qua = services.loc_don_dat(
+            tu_khoa=loc.cleaned_data["q"], tu_ngay=loc.cleaned_data["tu_ngay"],
+            den_ngay=loc.cleaned_data["den_ngay"], trang_thai=trang_thai,
+        )
+    else:
+        ket_qua = DatPhong.objects.none()  # bộ lọc sai thì không lọc bừa, báo lỗi để người dùng sửa
     return render(request, "hotel/dat_phong_ds.html", {
-        "dons": don[:200], "trang_thai": trang_thai, "cac_trang_thai": DatPhong.TrangThai.choices,
+        "dons": Paginator(ket_qua, 20).get_page(request.GET.get("trang")),
+        "loc": loc, "trang_thai": trang_thai, "cac_trang_thai": DatPhong.TrangThai.choices,
+        "dang_loc": bool(trang_thai) or any(request.GET.get(o) for o in loc.fields),
     })
 
 
