@@ -1,12 +1,16 @@
 """Nghiệp vụ khách sạn. Quy tắc đặt ở đây, views.py chỉ nhận yêu cầu và trả giao diện."""
+import re
 from datetime import timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .models import ChiTietDatPhong, DatPhong, HoaDon, KhachHang, Phong, SuDungDichVu
 
 TT = DatPhong.TrangThai
+DA_LUU_TRU = [TT.DANG_O, TT.DA_TRA]  # đơn khách đã thực sự đến ở
 
 
 class LoiNghiepVu(Exception):
@@ -152,3 +156,61 @@ def check_out(pk, nguoi_lap):
     don.save(update_fields=["trang_thai"])
     Phong.objects.filter(chi_tiet__dat_phong=don).update(tinh_trang=Phong.TinhTrang.DANG_DON)
     return hoa_don
+
+
+def tim_khach_hang(tu_khoa=""):
+    """Tìm khách theo một phần họ tên hoặc số điện thoại. Bỏ trống thì lấy tất cả.
+
+    Mỗi khách kèm so_lan_o (số đơn Đang ở/Đã trả) và tong_tien (tổng hóa đơn của các đơn đó).
+    Đơn hủy và đơn chưa đến không được tính.
+    """
+    khach = KhachHang.objects.annotate(
+        so_lan_o=Count("datphong", filter=Q(datphong__trang_thai__in=DA_LUU_TRU), distinct=True),
+        tong_tien=Coalesce(
+            Sum("datphong__hoa_don__tong", filter=Q(datphong__trang_thai__in=DA_LUU_TRU)), 0
+        ),
+    )
+    tu_khoa = tu_khoa.strip()
+    if tu_khoa:
+        dieu_kien = Q(ho_ten__icontains=tu_khoa)
+        so = re.sub(r"[\s.\-]", "", tu_khoa)  # "0901 234.567" -> "0901234567"
+        if so:
+            dieu_kien |= Q(sdt__contains=so)
+        khach = khach.filter(dieu_kien)
+    return khach.order_by("-pk")  # khách mới nhất lên đầu
+
+
+def lich_su_luu_tru(khach):
+    """Mọi đơn của một khách (ngày nhận mới nhất trước), số lần đã ở và tổng tiền theo hóa đơn."""
+    dons = list(
+        khach.datphong_set.select_related("hoa_don")
+        .prefetch_related("chi_tiet__phong")
+        .order_by("-ngay_nhan", "-pk")
+    )
+    tong_tien = HoaDon.objects.filter(
+        dat_phong__khach=khach, dat_phong__trang_thai__in=DA_LUU_TRU
+    ).aggregate(t=Sum("tong"))["t"]
+    return {
+        "dons": dons,
+        "so_lan_o": sum(d.trang_thai in DA_LUU_TRU for d in dons),
+        "tong_tien": tong_tien or 0,
+    }
+
+
+@transaction.atomic
+def sua_khach_hang(pk, *, ho_ten, sdt, so_giay_to):
+    """Sửa thông tin khách. Số điện thoại không được trùng với khách khác."""
+    khach = KhachHang.objects.select_for_update().get(pk=pk)
+    trung = KhachHang.objects.exclude(pk=pk).filter(sdt=sdt).first()
+    if trung:
+        raise LoiNghiepVu(
+            f"Số {sdt} đang là của khách {trung.ho_ten}. Hãy kiểm tra lại số, hoặc mở hồ sơ khách đó."
+        )
+    khach.ho_ten, khach.sdt, khach.so_giay_to = ho_ten, sdt, so_giay_to
+    try:
+        # Hai người cùng lưu một số vào cùng lúc: cơ sở dữ liệu chặn bằng ràng buộc unique.
+        with transaction.atomic():
+            khach.save(update_fields=["ho_ten", "sdt", "so_giay_to"])
+    except IntegrityError:
+        raise LoiNghiepVu(f"Số {sdt} vừa được lưu cho khách khác. Hãy kiểm tra lại số.") from None
+    return khach

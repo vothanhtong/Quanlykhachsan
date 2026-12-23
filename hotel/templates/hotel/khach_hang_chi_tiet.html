@@ -1,0 +1,38 @@
+{% extends "hotel/base.html" %}
+{% load tien %}
+{% block title %}{{ khach.ho_ten }}{% endblock %}
+{% block content %}
+<div class="dau">
+  <h1>{{ khach.ho_ten }}</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-vien" href="{% url 'khach_hang_ds' %}">Danh sách khách</a>
+    <a class="btn btn-primary" href="{% url 'khach_hang_sua' khach.pk %}">Sửa thông tin</a>
+  </div>
+</div>
+<p>Điện thoại: <span class="so">{{ khach.sdt }}</span><br>Giấy tờ: {{ khach.so_giay_to|default:"chưa có" }}</p>
+<ul class="tom-tat so">
+  <li><strong>{{ so_lan_o }}</strong>lần đã ở</li>
+  <li><strong>{{ tong_tien|vnd }} đ</strong>tổng tiền theo hóa đơn</li>
+</ul>
+<section class="tam">
+  <h2>Lịch sử lưu trú</h2>
+  <div class="table-responsive"><table class="table align-middle so">
+    <thead><tr><th>Mã</th><th>Phòng</th><th>Nhận</th><th>Trả</th><th>Trạng thái</th><th class="text-end">Hóa đơn (đ)</th></tr></thead>
+    <tbody>
+    {% for d in dons %}
+      <tr>
+        <td><a href="{% url 'dat_phong_chi_tiet' d.pk %}">#{{ d.pk }}</a></td>
+        <td>{% for ct in d.chi_tiet.all %}{{ ct.phong }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+        <td>{{ d.ngay_nhan|date:"d/m/Y" }}</td>
+        <td>{{ d.ngay_tra|date:"d/m/Y" }}</td>
+        <td><span class="nhan {{ d.trang_thai }}">{{ d.get_trang_thai_display }}</span></td>
+        <td class="text-end">{% if d.hoa_don %}<a href="{% url 'hoa_don' d.hoa_don.pk %}">{{ d.hoa_don.tong|vnd }}</a>{% else %}<span class="phu">Chưa có</span>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">Khách chưa có đơn đặt phòng nào.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if dons %}<p class="phu small mt-3 mb-0">Chỉ đơn Đang ở và Đã trả phòng được tính vào số lần đã ở và tổng tiền. Đơn đã hủy hoặc chưa đến vẫn hiện để tra cứu.</p>{% endif %}
+</section>
+{% endblock %}

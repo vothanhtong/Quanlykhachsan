@@ -1,0 +1,38 @@
+{% extends "hotel/base.html" %}
+{% load tien %}
+{% block title %}Khách hàng{% endblock %}
+{% block content %}
+<div class="dau"><h1>Khách hàng</h1></div>
+<form method="get" class="tam mb-3" role="search">
+  <label for="tim-khach">Tìm theo họ tên hoặc số điện thoại</label>
+  <div class="row g-2">
+    <div class="col-12 col-sm"><input id="tim-khach" class="form-control" type="search" name="q" value="{{ tu_khoa }}" placeholder="Ví dụ: Lan hoặc 0901 234"></div>
+    <div class="col-auto"><button class="btn btn-primary">Tìm</button></div>
+    {% if tu_khoa %}<div class="col-auto"><a class="btn btn-vien" href="{% url 'khach_hang_ds' %}">Xóa tìm kiếm</a></div>{% endif %}
+  </div>
+</form>
+{% if tu_khoa and khachs.paginator.count %}<p class="phu" role="status">Tìm thấy {{ khachs.paginator.count }} khách khớp «{{ tu_khoa }}».</p>{% endif %}
+<div class="tam table-responsive"><table class="table table-hover align-middle so">
+  <thead><tr><th>Khách</th><th class="text-end">Số lần đã ở</th><th class="text-end">Tổng tiền (đ)</th></tr></thead>
+  <tbody>
+  {% for k in khachs %}
+    <tr>
+      <td><a href="{% url 'khach_hang_chi_tiet' k.pk %}"><strong>{{ k.ho_ten }}</strong></a><br><span class="phu small">{{ k.sdt }}</span></td>
+      <td class="text-end">{{ k.so_lan_o }}</td>
+      <td class="text-end">{{ k.tong_tien|vnd }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3">{% if tu_khoa %}Không tìm thấy khách khớp «{{ tu_khoa }}». Hãy thử một phần tên hoặc vài chữ số trong số điện thoại.{% else %}Chưa có khách nào. Khách được tạo tự động khi đặt phòng.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if khachs.paginator.num_pages > 1 %}
+<nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Phân trang">
+  {% if khachs.has_previous %}<a class="btn btn-vien" href="{% querystring trang=khachs.previous_page_number %}">‹ Trang trước</a>
+  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">‹ Trang trước</span>{% endif %}
+  <span class="phu so">Trang {{ khachs.number }}/{{ khachs.paginator.num_pages }}</span>
+  {% if khachs.has_next %}<a class="btn btn-vien" href="{% querystring trang=khachs.next_page_number %}">Trang sau ›</a>
+  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">Trang sau ›</span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

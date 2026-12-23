@@ -21,6 +21,7 @@
       <a href="{% url 'so_do_phong' %}" {% if trang == 'so_do_phong' %}aria-current="page"{% endif %}>Lịch phòng</a>
       <a href="{% url 'dat_phong_ds' %}" {% if trang == 'dat_phong_ds' or trang == 'dat_phong_chi_tiet' or trang == 'hoa_don' %}aria-current="page"{% endif %}>Đơn đặt</a>
       <a href="{% url 'dat_phong_moi' %}" {% if trang == 'dat_phong_moi' %}aria-current="page"{% endif %}>Đặt phòng</a>
+      <a href="{% url 'khach_hang_ds' %}" {% if trang == 'khach_hang_ds' or trang == 'khach_hang_chi_tiet' or trang == 'khach_hang_sua' %}aria-current="page"{% endif %}>Khách hàng</a>
       {% if perms.hotel.xem_bao_cao %}<a href="{% url 'bao_cao' %}" {% if trang == 'bao_cao' %}aria-current="page"{% endif %}>Doanh thu</a>{% endif %}
       {% if user.is_staff %}<a href="{% url 'admin:index' %}">Danh mục</a>{% endif %}
     </nav>

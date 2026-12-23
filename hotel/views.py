@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.paginator import Paginator
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
 from django.shortcuts import get_object_or_404, redirect, render
@@ -9,8 +10,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import DichVuForm, KhachForm, TimPhongForm
-from .models import DatPhong, HoaDon, Phong
+from .forms import DichVuForm, KhachForm, SuaKhachForm, TimPhongForm
+from .models import DatPhong, HoaDon, KhachHang, Phong
 
 
 @login_required
@@ -123,6 +124,40 @@ def dat_phong_hanh_dong(request, pk, hanh_dong):
     except services.LoiNghiepVu as loi:
         messages.error(request, str(loi))
     return redirect("dat_phong_chi_tiet", pk=pk)
+
+
+@login_required
+def khach_hang_ds(request):
+    tu_khoa = request.GET.get("q", "").strip()
+    # get_page: số trang sai hoặc quá lớn thì tự về trang 1 hoặc trang cuối, không báo lỗi
+    khachs = Paginator(services.tim_khach_hang(tu_khoa), 20).get_page(request.GET.get("trang"))
+    return render(request, "hotel/khach_hang_ds.html", {"khachs": khachs, "tu_khoa": tu_khoa})
+
+
+@login_required
+def khach_hang_chi_tiet(request, pk):
+    khach = get_object_or_404(KhachHang, pk=pk)
+    return render(request, "hotel/khach_hang_chi_tiet.html", {
+        "khach": khach, **services.lich_su_luu_tru(khach),
+    })
+
+
+@login_required
+def khach_hang_sua(request, pk):
+    """GET: hiện form với thông tin hiện tại. POST: lưu."""
+    khach = get_object_or_404(KhachHang, pk=pk)
+    form = SuaKhachForm(request.POST or None, initial={
+        "ho_ten": khach.ho_ten, "sdt": khach.sdt, "so_giay_to": khach.so_giay_to,
+    })
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.sua_khach_hang(pk, **form.cleaned_data)
+        except services.LoiNghiepVu as loi:
+            form.add_error("sdt", str(loi))  # quy tắc duy nhất hiện nay là trùng số điện thoại
+        else:
+            messages.success(request, "Đã lưu thông tin khách.")
+            return redirect("khach_hang_chi_tiet", pk=pk)
+    return render(request, "hotel/khach_hang_sua.html", {"khach": khach, "form": form})
 
 
 @login_required

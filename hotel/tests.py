@@ -4,12 +4,12 @@ from io import StringIO
 
 from django.core.management import call_command
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from . import services
-from .models import DatPhong, DichVu, HoaDon, LoaiPhong, Phong
+from .models import DatPhong, DichVu, HoaDon, KhachHang, LoaiPhong, Phong
 
 
 class KhachSanTest(TestCase):
@@ -117,3 +117,120 @@ class KhachSanTest(TestCase):
         })
         self.assertEqual(r.context["da_chon"], [self.p201.pk])
         self.assertContains(r, "checked", count=1)
+
+    # --- Mục 1: Khách hàng ---
+
+    def test_tim_khach_hang(self):
+        lan = KhachHang.objects.create(ho_ten="Trần Thị Lan", sdt="0901234567")
+        KhachHang.objects.create(ho_ten="Lê Văn Bình", sdt="0988777666")
+        # Đúng: một phần tên (khác hoa/thường), có khoảng trắng thừa, một phần số, số có dấu cách hoặc dấu chấm
+        for tu_khoa in ["thị lan", "  Trần ", "1234", "0901 234 567", "0901.234"]:
+            with self.subTest(tu_khoa=tu_khoa):
+                self.assertEqual(list(services.tim_khach_hang(tu_khoa)), [lan])
+        # Sai: không khớp ai
+        for tu_khoa in ["Không có ai", "0999", "-"]:
+            with self.subTest(tu_khoa=tu_khoa):
+                self.assertFalse(services.tim_khach_hang(tu_khoa).exists())
+        self.assertEqual(services.tim_khach_hang("").count(), 2)
+
+    def test_lich_su_va_hai_con_so(self):
+        p101, p102 = Phong.objects.get(so_phong="101"), Phong.objects.get(so_phong="102")
+        da_tra = self.dat(0, 2)  # phòng 201, 2 đêm, 2 suất ăn sáng, rồi trả phòng
+        services.check_in(da_tra.pk)
+        services.them_dich_vu(da_tra.pk, DichVu.objects.get(ten="Ăn sáng"), 2)
+        hoa_don = services.check_out(da_tra.pk, User.objects.get(username="letan"))
+        services.huy(self.dat(3, 4).pk)  # đơn hủy: hiện nhưng không tính
+        self.dat(5, 7, phong=p101)  # đơn chưa đến: không tính
+        dang_o = self.dat(0, 1, phong=p101)  # đang ở: tính
+        services.check_in(dang_o.pk)
+        self.dat(0, 3, phong=p102, sdt="0900000009")  # khách khác: không lẫn vào
+
+        ls = services.lich_su_luu_tru(da_tra.khach)
+        self.assertEqual(len(ls["dons"]), 4)
+        self.assertEqual(ls["dons"][0].ngay_nhan, self.hom_nay + timedelta(days=5))  # mới nhất trước
+        self.assertIn(DatPhong.TrangThai.DA_HUY, [d.trang_thai for d in ls["dons"]])
+        self.assertEqual(ls["so_lan_o"], 2)
+        self.assertEqual(ls["tong_tien"], 2 * 500_000 + 2 * 60_000)
+        self.assertEqual(ls["tong_tien"], hoa_don.tong)
+        # Danh sách tính ra cùng con số với trang hồ sơ
+        k = services.tim_khach_hang(da_tra.khach.sdt).get()
+        self.assertEqual((k.so_lan_o, k.tong_tien), (2, hoa_don.tong))
+        khac = services.tim_khach_hang("0900000009").get()
+        self.assertEqual((khac.so_lan_o, khac.tong_tien), (0, 0))
+
+    def test_sua_khach_hang(self):
+        an = KhachHang.objects.create(ho_ten="Nguyễn An", sdt="0911000001")
+        binh = KhachHang.objects.create(ho_ten="Lê Bình", sdt="0911000002")
+        # Đúng: giữ số cũ của chính mình
+        services.sua_khach_hang(an.pk, ho_ten="Nguyễn Văn An", sdt="0911000001", so_giay_to="079")
+        an.refresh_from_db()
+        self.assertEqual((an.ho_ten, an.so_giay_to), ("Nguyễn Văn An", "079"))
+        # Đúng: đổi sang số chưa ai dùng
+        services.sua_khach_hang(an.pk, ho_ten=an.ho_ten, sdt="0911000009", so_giay_to="")
+        # Sai: trùng số của khách khác, báo tên khách đó và không lưu gì
+        with self.assertRaisesMessage(services.LoiNghiepVu, "đang là của khách Lê Bình"):
+            services.sua_khach_hang(an.pk, ho_ten="Tên Mới", sdt=binh.sdt, so_giay_to="")
+        an.refresh_from_db()
+        self.assertEqual((an.ho_ten, an.sdt), ("Nguyễn Văn An", "0911000009"))
+
+    def test_trang_danh_sach_khach(self):
+        url = reverse("khach_hang_ds")
+        self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")  # chưa đăng nhập
+        self.client.force_login(User.objects.get(username="letan"))
+        r = self.client.get(url)
+        self.assertContains(r, "Chưa có khách nào")
+        self.assertRegex(r.content.decode(), r'href="/khach-hang/"\s+aria-current="page">Khách hàng<')
+
+        KhachHang.objects.bulk_create(KhachHang(ho_ten=f"Khach {i:02d}", sdt=f"0911{i:06d}") for i in range(25))
+        self.assertEqual(len(self.client.get(url).context["khachs"]), 20)
+        r = self.client.get(url, {"q": "Khach", "trang": 2})
+        self.assertEqual(len(r.context["khachs"]), 5)
+        self.assertRegex(r.content.decode(), r'href="\?q=Khach&(amp;)?trang=1"')  # chuyển trang giữ từ khóa
+        for trang in ["abc", "999", "-1"]:  # số trang sai: không lỗi
+            with self.subTest(trang=trang):
+                self.assertEqual(self.client.get(url, {"trang": trang}).status_code, 200)
+        self.assertContains(self.client.get(url, {"q": "khong-co-ai"}), "Không tìm thấy khách khớp")
+
+    def test_trang_ho_so_va_sua_khach(self):
+        don = self.dat()
+        khach = don.khach
+        ho_so = reverse("khach_hang_chi_tiet", args=[khach.pk])
+        sua = reverse("khach_hang_sua", args=[khach.pk])
+        self.assertEqual(self.client.get(ho_so).status_code, 302)  # chưa đăng nhập
+        self.assertEqual(self.client.post(sua, {"ho_ten": "X", "sdt": "0900000099"}).status_code, 302)
+        khach.refresh_from_db()
+        self.assertEqual(khach.ho_ten, "Khách Thử")
+
+        self.client.force_login(User.objects.get(username="letan"))
+        self.assertContains(self.client.get(ho_so), reverse("dat_phong_chi_tiet", args=[don.pk]))
+        self.assertContains(self.client.get(reverse("dat_phong_chi_tiet", args=[don.pk])), ho_so)
+        for sai in ["khach_hang_chi_tiet", "khach_hang_sua"]:
+            with self.subTest(trang=sai):
+                self.assertEqual(self.client.get(reverse(sai, args=[9999])).status_code, 404)
+        self.assertContains(self.client.get(sua), 'value="0900000001"')  # form điền sẵn thông tin cũ
+
+        # Đúng: lưu rồi quay về hồ sơ
+        r = self.client.post(sua, {"ho_ten": "Khách Đã Sửa", "sdt": "0900000099", "so_giay_to": "079"}, follow=True)
+        self.assertRedirects(r, ho_so)
+        self.assertContains(r, "Đã lưu thông tin khách.")
+        khach.refresh_from_db()
+        self.assertEqual((khach.ho_ten, khach.sdt, khach.so_giay_to), ("Khách Đã Sửa", "0900000099", "079"))
+
+        # Sai: trùng số khách khác, số sai định dạng, bỏ trống họ tên -> báo cách sửa, không lưu
+        KhachHang.objects.create(ho_ten="Người Khác", sdt="0900000088")
+        for du_lieu, loi in [
+            ({"ho_ten": "X", "sdt": "0900000088"}, "đang là của khách Người Khác"),
+            ({"ho_ten": "X", "sdt": "09-abc"}, "chỉ gồm 9 đến 14 chữ số"),
+            ({"ho_ten": "  ", "sdt": "0900000077"}, "Hãy sửa các ô có thông báo đỏ"),
+        ]:
+            with self.subTest(du_lieu=du_lieu):
+                r = self.client.post(sua, du_lieu)
+                self.assertEqual(r.status_code, 200)
+                self.assertContains(r, loi)
+        khach.refresh_from_db()
+        self.assertEqual((khach.ho_ten, khach.sdt), ("Khách Đã Sửa", "0900000099"))
+
+        # Sai: gửi không có csrf_token bị từ chối
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(User.objects.get(username="letan"))
+        self.assertEqual(c.post(sua, {"ho_ten": "Y", "sdt": "0900000066"}).status_code, 403)

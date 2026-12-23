@@ -37,6 +37,16 @@ class KhachForm(BootstrapForm):
     ghi_chu = forms.CharField(label="Ghi chú", required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
 
+class SuaKhachForm(KhachForm):
+    """Sửa thông tin khách: các ô giống lúc đặt phòng, bỏ ghi chú (ghi chú thuộc về đơn)."""
+
+    ghi_chu = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["sdt"].help_text = "Từ 9 đến 14 chữ số, viết liền, không có dấu cách."
+
+
 class DichVuForm(BootstrapForm):
     dich_vu = forms.ModelChoiceField(label="Dịch vụ", queryset=DichVu.objects.filter(dang_ban=True))
     so_luong = forms.IntegerField(label="Số lượng", min_value=1, max_value=999, initial=1)

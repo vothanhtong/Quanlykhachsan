@@ -20,7 +20,7 @@
   <aside class="tam tong-ket">
     <h2>Lưu trú</h2>
     <p>{{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }}<br>{{ don.so_dem }} đêm</p>
-    <p>Điện thoại: {{ don.khach.sdt }}{% if don.khach.so_giay_to %}<br>Giấy tờ: {{ don.khach.so_giay_to }}{% endif %}</p>
+    <p>Điện thoại: {{ don.khach.sdt }}{% if don.khach.so_giay_to %}<br>Giấy tờ: {{ don.khach.so_giay_to }}{% endif %}<br><a href="{% url 'khach_hang_chi_tiet' don.khach_id %}">Hồ sơ khách</a></p>
     {% if don.ghi_chu %}<p>Ghi chú: {{ don.ghi_chu }}</p>{% endif %}
     {% if don.trang_thai == 'DA_DAT' %}
     <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-in' %}">{% csrf_token %}<button class="btn btn-primary w-100 mb-2">Check-in</button></form>
