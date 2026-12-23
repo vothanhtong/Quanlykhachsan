@@ -1,0 +1,19 @@
+{% extends "hotel/base.html" %}
+{% block title %}Đăng nhập{% endblock %}
+{% block khung %}
+<div class="dang-nhap">
+  <aside><p>Quản lý khách sạn</p></aside>
+  <main>
+    <form method="post">{% csrf_token %}
+      <h1 class="mb-4">Đăng nhập</h1>
+      {% if form.errors %}<div class="alert alert-danger" role="alert">Sai tên đăng nhập hoặc mật khẩu.</div>{% endif %}
+      <label for="id_username">Tên đăng nhập</label>
+      <input class="form-control mb-3" id="id_username" name="username" autocomplete="username" required autofocus>
+      <label for="id_password">Mật khẩu</label>
+      <input class="form-control mb-4" id="id_password" name="password" type="password" autocomplete="current-password" required>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary w-100">Đăng nhập</button>
+    </form>
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "hotel/base.html" %}
+{% block title %}Lịch phòng{% endblock %}
+{% block content %}
+<div class="dau">
+  <h1>Lịch phòng</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-vien" href="?tu={{ truoc|date:'Y-m-d' }}">Tuần trước</a>
+    <a class="btn btn-vien" href="{% url 'so_do_phong' %}">Hôm nay</a>
+    <a class="btn btn-vien" href="?tu={{ sau|date:'Y-m-d' }}">Tuần sau</a>
+    <a class="btn btn-primary" href="{% url 'dat_phong_moi' %}">Đặt phòng</a>
+  </div>
+</div>
+<ul class="tom-tat so">
+  <li><strong>{{ sap_den|length }}</strong>đơn chờ nhận phòng</li>
+  <li><strong>{{ sap_di|length }}</strong>đơn cần trả phòng</li>
+  <li><strong>{{ so_dang_o }}</strong>phòng có khách</li>
+  <li><strong>{{ so_can_don }}</strong>phòng cần dọn</li>
+</ul>
+
+<div class="lich" tabindex="0" role="region" aria-label="Lịch phòng 14 ngày"><div class="lich-trong">
+  <div class="hang ngay">
+    <div class="cot-phong"></div>
+    <div class="luoi">
+      {% for n in cac_ngay %}<div class="dau-ngay so{% if n == hom_nay %} nay{% endif %}" style="grid-column: span 2">{{ n|date:"D" }}<b>{{ n|date:"j/n" }}</b></div>{% endfor %}
+    </div>
+  </div>
+  {% for h in hang %}
+  <div class="hang">
+    <div class="cot-phong">
+      <b class="so">{{ h.phong.so_phong }}</b> <span class="phu small">{{ h.phong.loai }}</span><br>
+      {% if h.phong.tinh_trang == 'DANG_DON' %}
+      <form method="post" action="{% url 'don_xong' h.phong.pk %}">{% csrf_token %}<button aria-label="Phòng {{ h.phong.so_phong }} đã dọn xong">Đã dọn xong</button></form>
+      {% elif h.phong.tinh_trang == 'BAO_TRI' %}<span class="phu small">Bảo trì</span>
+      {% elif h.co_khach %}<span class="phu small">Có khách</span>
+      {% else %}<span class="phu small">Sẵn sàng</span>{% endif %}
+    </div>
+    <div class="luoi {% if h.phong.tinh_trang == 'BAO_TRI' %}bao-tri{% endif %}">
+      {% for o in h.o %}
+      {% if o.dat_duoc %}<a class="o{% if o.ngay == hom_nay %} nay{% endif %}" style="grid-column: {{ o.cot }} / span 2" href="{% url 'dat_phong_moi' %}?ngay_nhan={{ o.ngay|date:'Y-m-d' }}&amp;ngay_tra={{ o.hom_sau|date:'Y-m-d' }}&amp;phong={{ h.phong.pk }}" aria-label="Đặt phòng {{ h.phong.so_phong }} ngày {{ o.ngay|date:'d/m' }}">+</a>
+      {% else %}<span class="o{% if o.ngay == hom_nay %} nay{% endif %}" style="grid-column: {{ o.cot }} / span 2"></span>{% endif %}
+      {% endfor %}
+      {% for t in h.thanh %}
+      <a class="thanh {{ t.don.trang_thai }}{% if t.qua_han %} qua-han{% endif %}" style="grid-column: {{ t.dau }} / {{ t.cuoi }}" href="{% url 'dat_phong_chi_tiet' t.don.pk %}" title="{{ t.don.khach.ho_ten }}, {{ t.don.ngay_nhan|date:'d/m' }} đến {{ t.don.ngay_tra|date:'d/m' }}">{{ t.don.khach.ho_ten }}{% if t.qua_han %} (quá hạn trả){% endif %}</a>
+      {% endfor %}
+    </div>
+  </div>
+  {% empty %}<p class="p-3 m-0">Chưa có phòng. Quản lý thêm phòng trong mục Danh mục.</p>
+  {% endfor %}
+</div></div>
+<div class="chu-giai">
+  <span><i style="background: var(--bien)"></i>Đang ở</span><span><i style="background: var(--troi)"></i>Đã đặt</span>
+  <span><i style="background: var(--do)"></i>Quá hạn trả</span><span><i style="background: var(--nang)"></i>Cần dọn</span>
+  <span>Bấm vào ô trống để đặt phòng ngày đó.</span>
+</div>
+
+<div class="hai-cot">
+  <section class="tam"><h2>Chờ nhận phòng</h2><ul class="ds">
+    {% for d in sap_den %}<li><span><strong>{{ d.khach.ho_ten }}</strong><br><span class="phu">Phòng {% for ct in d.chi_tiet.all %}{{ ct.phong }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>
+      <form method="post" action="{% url 'dat_phong_hanh_dong' d.pk 'check-in' %}">{% csrf_token %}<button class="btn btn-primary btn-sm">Check-in</button></form></li>
+    {% empty %}<li class="phu">Không có khách nào chờ nhận phòng.</li>{% endfor %}
+  </ul></section>
+  <section class="tam"><h2>Cần trả phòng</h2><ul class="ds">
+    {% for d in sap_di %}<li><span><strong>{{ d.khach.ho_ten }}</strong><br><span class="phu">Phòng {% for ct in d.chi_tiet.all %}{{ ct.phong }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if d.ngay_tra < hom_nay %}, quá hạn từ {{ d.ngay_tra|date:"d/m" }}{% endif %}</span></span>
+      <a class="btn btn-vien btn-sm" href="{% url 'dat_phong_chi_tiet' d.pk %}">Xem hóa đơn tạm</a></li>
+    {% empty %}<li class="phu">Không có khách nào cần trả phòng.</li>{% endfor %}
+  </ul></section>
+</div>
+{% endblock %}

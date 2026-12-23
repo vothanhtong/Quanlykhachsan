@@ -1,0 +1,154 @@
+"""Nghiệp vụ khách sạn. Quy tắc đặt ở đây, views.py chỉ nhận yêu cầu và trả giao diện."""
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from .models import ChiTietDatPhong, DatPhong, HoaDon, KhachHang, Phong, SuDungDichVu
+
+TT = DatPhong.TrangThai
+
+
+class LoiNghiepVu(Exception):
+    """Lỗi do vi phạm quy tắc, nội dung được hiển thị cho người dùng."""
+
+
+def phong_trong(ngay_nhan, ngay_tra):
+    """Phòng không có đơn nào trùng khoảng ngày.
+
+    Hai khoảng trùng nhau khi: nhận mới < trả cũ VÀ trả mới > nhận cũ.
+    Khách cũ trả và khách mới nhận trong cùng một ngày thì không trùng.
+    """
+    ban = ChiTietDatPhong.objects.filter(
+        dat_phong__trang_thai__in=[TT.DA_DAT, TT.DANG_O],
+        dat_phong__ngay_nhan__lt=ngay_tra,
+        dat_phong__ngay_tra__gt=ngay_nhan,
+    ).values("phong_id")
+    return (
+        Phong.objects.exclude(tinh_trang=Phong.TinhTrang.BAO_TRI)
+        .exclude(pk__in=ban)
+        .select_related("loai")
+    )
+
+
+def lich_phong(tu_ngay, so_ngay=14):
+    """Dữ liệu vẽ lịch phòng. Mỗi ngày chia 2 nửa cột: thanh bắt đầu và kết thúc ở giữa ngày,
+    nên khách trả và khách nhận cùng ngày không đè lên nhau."""
+    hom_nay = timezone.localdate()
+    den_ngay = tu_ngay + timedelta(days=so_ngay)
+    theo_phong = {}
+    for ct in ChiTietDatPhong.objects.filter(
+        dat_phong__trang_thai__in=[TT.DA_DAT, TT.DANG_O], dat_phong__ngay_nhan__lt=den_ngay
+    ).select_related("dat_phong__khach"):
+        theo_phong.setdefault(ct.phong_id, []).append(ct.dat_phong)
+
+    hang = []
+    for phong in Phong.objects.select_related("loai"):
+        thanh, dem_ban, co_khach = [], set(), False
+        for don in theo_phong.get(phong.pk, []):
+            dang_o = don.trang_thai == TT.DANG_O
+            co_khach = co_khach or dang_o
+            qua_han = dang_o and don.ngay_tra < hom_nay
+            ngay_tra = hom_nay if qua_han else don.ngay_tra
+            i, j = (don.ngay_nhan - tu_ngay).days, (ngay_tra - tu_ngay).days
+            dem_ban.update(range(i, j))
+            if j >= 0:
+                thanh.append({
+                    "don": don, "qua_han": qua_han,
+                    "dau": max(2 * i + 2, 1), "cuoi": min(2 * j + 2, 2 * so_ngay + 1),
+                })
+        o = []
+        for i in range(so_ngay):
+            ngay = tu_ngay + timedelta(days=i)
+            o.append({
+                "ngay": ngay, "hom_sau": ngay + timedelta(days=1), "cot": 2 * i + 1,
+                "dat_duoc": ngay >= hom_nay and i not in dem_ban
+                and phong.tinh_trang != Phong.TinhTrang.BAO_TRI,
+            })
+        hang.append({"phong": phong, "thanh": thanh, "o": o, "co_khach": co_khach})
+    return hang
+
+
+@transaction.atomic
+def tao_dat_phong(*, ho_ten, sdt, so_giay_to, ngay_nhan, ngay_tra, phong_ids, ghi_chu=""):
+    if ngay_tra <= ngay_nhan:
+        raise LoiNghiepVu("Ngày trả phải sau ngày nhận.")
+    if ngay_nhan < timezone.localdate():
+        raise LoiNghiepVu("Ngày nhận không được ở quá khứ.")
+    phong_ids = set(phong_ids)
+    if not phong_ids:
+        raise LoiNghiepVu("Hãy chọn ít nhất một phòng.")
+
+    # Khóa các phòng đang chọn để hai lễ tân không đặt trùng cùng lúc (có tác dụng trên MySQL).
+    list(Phong.objects.select_for_update().filter(pk__in=phong_ids).order_by("pk"))
+    phongs = list(phong_trong(ngay_nhan, ngay_tra).filter(pk__in=phong_ids))
+    if len(phongs) != len(phong_ids):
+        raise LoiNghiepVu("Có phòng vừa được người khác đặt. Hãy tìm lại phòng trống.")
+
+    # Số điện thoại đã có thì dùng lại khách cũ, giữ nguyên thông tin đã lưu.
+    khach, _ = KhachHang.objects.get_or_create(
+        sdt=sdt, defaults={"ho_ten": ho_ten, "so_giay_to": so_giay_to}
+    )
+    don = DatPhong.objects.create(
+        khach=khach, ngay_nhan=ngay_nhan, ngay_tra=ngay_tra, ghi_chu=ghi_chu
+    )
+    ChiTietDatPhong.objects.bulk_create(
+        ChiTietDatPhong(dat_phong=don, phong=p, gia=p.loai.gia_dem) for p in phongs
+    )
+    return don
+
+
+def _khoa_don(pk, trang_thai, thong_bao):
+    don = DatPhong.objects.select_for_update().get(pk=pk)
+    if don.trang_thai != trang_thai:
+        raise LoiNghiepVu(thong_bao)
+    return don
+
+
+@transaction.atomic
+def check_in(pk):
+    don = _khoa_don(pk, TT.DA_DAT, "Chỉ check-in được đơn đang ở trạng thái Đã đặt.")
+    hom_nay = timezone.localdate()
+    if hom_nay < don.ngay_nhan:
+        raise LoiNghiepVu("Chưa tới ngày nhận phòng.")
+    if hom_nay >= don.ngay_tra:
+        raise LoiNghiepVu("Đơn đã quá ngày trả, không thể check-in.")
+    for ct in don.chi_tiet.select_related("phong"):
+        if ct.phong.tinh_trang != Phong.TinhTrang.SAN_SANG:
+            raise LoiNghiepVu(f"Phòng {ct.phong} chưa sẵn sàng.")
+        if ct.phong.chi_tiet.filter(dat_phong__trang_thai=TT.DANG_O).exists():
+            raise LoiNghiepVu(f"Phòng {ct.phong} vẫn còn khách chưa trả.")
+    don.trang_thai = TT.DANG_O
+    don.save(update_fields=["trang_thai"])
+
+
+@transaction.atomic
+def huy(pk):
+    don = _khoa_don(pk, TT.DA_DAT, "Chỉ hủy được đơn chưa check-in.")
+    don.trang_thai = TT.DA_HUY
+    don.save(update_fields=["trang_thai"])
+
+
+@transaction.atomic
+def them_dich_vu(pk, dich_vu, so_luong):
+    don = _khoa_don(pk, TT.DANG_O, "Chỉ thêm dịch vụ khi khách đang ở.")
+    return SuDungDichVu.objects.create(
+        dat_phong=don, dich_vu=dich_vu, so_luong=so_luong, gia=dich_vu.gia
+    )
+
+
+@transaction.atomic
+def check_out(pk, nguoi_lap):
+    """Lập hóa đơn, trả phòng và chuyển phòng sang Đang dọn. Tính theo số đêm đã đặt."""
+    don = _khoa_don(pk, TT.DANG_O, "Chỉ check-out được đơn đang ở.")
+    hoa_don = HoaDon.objects.create(
+        dat_phong=don,
+        tien_phong=don.tien_phong,
+        tien_dich_vu=don.tien_dich_vu,
+        tong=don.tong_tien,
+        nguoi_lap=nguoi_lap,
+    )
+    don.trang_thai = TT.DA_TRA
+    don.save(update_fields=["trang_thai"])
+    Phong.objects.filter(chi_tiet__dat_phong=don).update(tinh_trang=Phong.TinhTrang.DANG_DON)
+    return hoa_don

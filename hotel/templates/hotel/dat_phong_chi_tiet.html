@@ -1,0 +1,34 @@
+{% extends "hotel/base.html" %}
+{% block title %}Đơn #{{ don.pk }}{% endblock %}
+{% block content %}
+<div class="dau"><h1>Đơn #{{ don.pk }}, {{ don.khach.ho_ten }}</h1><span class="nhan {{ don.trang_thai }}">{{ don.get_trang_thai_display }}</span></div>
+<div class="dat">
+  <div class="tam">
+    <h2>Chi phí</h2>
+    {% include "hotel/_bang_tien.html" with tong=don.tong_tien %}
+    {% if don.trang_thai == 'DANG_O' %}
+    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'dich-vu' %}" class="mt-4">{% csrf_token %}
+      <h2>Thêm dịch vụ</h2>
+      <div class="row g-3 align-items-end">
+        <div class="col-sm-6">{{ form.dich_vu.label_tag }}{{ form.dich_vu }}</div>
+        <div class="col-sm-3">{{ form.so_luong.label_tag }}{{ form.so_luong }}</div>
+        <div class="col-sm-3"><button class="btn btn-vien w-100">Thêm</button></div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+  <aside class="tam tong-ket">
+    <h2>Lưu trú</h2>
+    <p>{{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }}<br>{{ don.so_dem }} đêm</p>
+    <p>Điện thoại: {{ don.khach.sdt }}{% if don.khach.so_giay_to %}<br>Giấy tờ: {{ don.khach.so_giay_to }}{% endif %}</p>
+    {% if don.ghi_chu %}<p>Ghi chú: {{ don.ghi_chu }}</p>{% endif %}
+    {% if don.trang_thai == 'DA_DAT' %}
+    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-in' %}">{% csrf_token %}<button class="btn btn-primary w-100 mb-2">Check-in</button></form>
+    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'huy' %}" onsubmit="return confirm('Hủy đơn này?')">{% csrf_token %}<button class="btn btn-outline-danger w-100">Hủy đơn</button></form>
+    {% elif don.trang_thai == 'DANG_O' %}
+    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-out' %}" onsubmit="return confirm('Check-out và lập hóa đơn?')">{% csrf_token %}<button class="btn btn-primary w-100">Check-out và lập hóa đơn</button></form>
+    {% endif %}
+    {% if hoa_don %}<a class="btn btn-primary w-100" href="{% url 'hoa_don' hoa_don.pk %}">Xem hóa đơn</a>{% endif %}
+  </aside>
+</div>
+{% endblock %}

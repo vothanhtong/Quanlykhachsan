@@ -1,0 +1,17 @@
+{% extends "hotel/base.html" %}
+{% load tien %}
+{% block title %}Doanh thu{% endblock %}
+{% block content %}
+<div class="dau"><h1>Doanh thu theo tháng</h1></div>
+<div class="tam table-responsive"><table class="table align-middle so">
+  <thead><tr><th>Tháng</th><th style="width: 30%"><span class="visually-hidden">So sánh</span></th><th class="text-end">Hóa đơn</th><th class="text-end">Tiền phòng</th><th class="text-end">Dịch vụ</th><th class="text-end">Tổng (đ)</th></tr></thead>
+  <tbody>
+  {% for t in theo_thang %}
+    <tr><td>{{ t.thang|date:"m/Y" }}</td><td><div class="cot-tien" style="width: {% widthratio t.doanh_thu cao_nhat 100 %}%"></div></td>
+      <td class="text-end">{{ t.so_hd }}</td><td class="text-end">{{ t.phong|vnd }}</td><td class="text-end">{{ t.dich_vu|vnd }}</td>
+      <td class="text-end"><strong>{{ t.doanh_thu|vnd }}</strong></td></tr>
+  {% empty %}<tr><td colspan="6">Chưa có hóa đơn. Doanh thu xuất hiện sau lần check-out đầu tiên.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

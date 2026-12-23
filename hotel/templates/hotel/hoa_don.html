@@ -1,0 +1,11 @@
+{% extends "hotel/base.html" %}
+{% block title %}Hóa đơn #{{ hd.pk }}{% endblock %}
+{% block content %}
+<div class="tam" style="max-width: 720px">
+  <div class="dau"><h1>Hóa đơn #{{ hd.pk }}</h1><button class="btn btn-vien khong-in" onclick="window.print()">In hóa đơn</button></div>
+  <p>Khách: <strong>{{ don.khach.ho_ten }}</strong>, {{ don.khach.sdt }}<br>
+    Lưu trú: {{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }}<br>
+    Lập lúc {{ hd.lap_luc|date:"H:i d/m/Y" }}, người lập: {{ hd.nguoi_lap }}</p>
+  {% include "hotel/_bang_tien.html" with tong=hd.tong %}
+</div>
+{% endblock %}
