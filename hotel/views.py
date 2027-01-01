@@ -18,24 +18,35 @@ from .forms import DichVuForm, KhachForm, KhoangNgayForm, LocDonForm, SuaKhachFo
 from .models import DatPhong, HoaDon, KhachHang, Phong
 
 
+def _phan_tich_tu(raw):
+    """Phân tích ngày bắt đầu lịch 14 ngày; trả về None nếu sai định dạng hoặc tràn biên date."""
+    chuoi = (raw or "").strip()
+    if not chuoi:
+        return None
+    try:
+        tu = date.fromisoformat(chuoi)
+        _ = (tu - timedelta(days=7), tu + timedelta(days=14))
+    except (ValueError, OverflowError):
+        return None
+    return tu
+
+
 @login_required
 def so_do_phong(request):
     """Lịch phòng 14 ngày và danh sách khách đến, đi."""
     hom_nay = timezone.localdate()
-    try:
-        tu = date.fromisoformat(request.GET.get("tu", ""))
-        cac_ngay = [tu + timedelta(days=i) for i in range(14)]
-        truoc, sau = tu - timedelta(days=7), tu + timedelta(days=7)
-    except (ValueError, OverflowError):
-        tu = hom_nay - timedelta(days=1)
-        cac_ngay = [tu + timedelta(days=i) for i in range(14)]
-        truoc, sau = tu - timedelta(days=7), tu + timedelta(days=7)
+    tu_hop_le = _phan_tich_tu(request.GET.get("tu"))
+    tu_tham_so = tu_hop_le.isoformat() if tu_hop_le else ""
+    tu = tu_hop_le or (hom_nay - timedelta(days=1))
+    cac_ngay = [tu + timedelta(days=i) for i in range(14)]
+    truoc, sau = tu - timedelta(days=7), tu + timedelta(days=7)
     hang = services.lich_phong(tu)
     don = DatPhong.objects.select_related("khach").prefetch_related("chi_tiet__phong")
     return render(request, "hotel/so_do_phong.html", {
         "hom_nay": hom_nay, "cac_ngay": cac_ngay, "truoc": truoc, "sau": sau, "hang": hang,
-        "so_dang_o": sum(h["co_khach"] for h in hang),
-        "so_can_don": sum(h["phong"].tinh_trang == Phong.TinhTrang.DANG_DON for h in hang),
+        "tu_tham_so": tu_tham_so,
+        "so_dang_o": sum(1 for h in hang if h["co_khach"]),
+        "so_can_don": sum(1 for h in hang if h["phong"].tinh_trang == Phong.TinhTrang.DANG_DON),
         "sap_den": don.filter(
             trang_thai=DatPhong.TrangThai.DA_DAT, ngay_nhan__lte=hom_nay, ngay_tra__gt=hom_nay
         ),
@@ -46,9 +57,16 @@ def so_do_phong(request):
 @login_required
 @require_POST
 def don_xong(request, pk):
-    Phong.objects.filter(pk=pk, tinh_trang=Phong.TinhTrang.DANG_DON).update(
-        tinh_trang=Phong.TinhTrang.SAN_SANG
-    )
+    phong = get_object_or_404(Phong, pk=pk)
+    try:
+        services.hoan_thanh_don_phong(pk)
+    except services.LoiNghiepVu as loi:
+        messages.error(request, str(loi))
+    else:
+        messages.success(request, f"Phòng {phong.so_phong} đã dọn xong.")
+    tu = _phan_tich_tu(request.POST.get("tu") or request.GET.get("tu"))
+    if tu:
+        return redirect(f"{reverse('so_do_phong')}?tu={tu.isoformat()}")
     return redirect("so_do_phong")
 
 
@@ -62,20 +80,27 @@ def dat_phong_moi(request):
     else:
         tim = TimPhongForm({"ngay_nhan": hom_nay, "ngay_tra": hom_nay + timedelta(days=1)})
     khach = KhachForm(request.POST or None)
-    da_chon = [int(i) for i in nguon.getlist("phong") if i.isdigit()]
+    da_chon = [int(i) for i in nguon.getlist("phong") if services._la_so(i)]
 
     if request.method == "POST" and tim.is_valid() and khach.is_valid():
+        ho_ten_nhap = " ".join(khach.cleaned_data["ho_ten"].split())
         try:
             don = services.tao_dat_phong(**tim.cleaned_data, **khach.cleaned_data, phong_ids=da_chon)
         except services.LoiNghiepVu as loi:
             messages.error(request, str(loi))
         else:
             messages.success(request, f"Đã tạo đơn đặt phòng #{don.pk}.")
+            ten_luu = " ".join(don.khach.ho_ten.split())
+            if ten_luu.casefold() != ho_ten_nhap.casefold():
+                messages.info(
+                    request,
+                    f'Số điện thoại {don.khach.sdt} đã gắn với hồ sơ khách "{don.khach.ho_ten}", đơn được liên kết vào hồ sơ này.',
+                )
             return redirect("dat_phong_chi_tiet", pk=don.pk)
 
     phongs = services.phong_trong(**tim.cleaned_data) if tim.is_valid() else []
     return render(request, "hotel/dat_phong_moi.html", {
-        "tim": tim, "khach": khach, "phongs": phongs, "da_chon": da_chon,
+        "tim": tim, "khach": khach, "phongs": phongs, "da_chon": da_chon, "hom_nay": hom_nay,
         "so_dem": (tim.cleaned_data["ngay_tra"] - tim.cleaned_data["ngay_nhan"]).days if tim.is_valid() else 0,
     })
 
@@ -108,8 +133,11 @@ def dat_phong_chi_tiet(request, pk):
         ),
         pk=pk,
     )
+    hom_nay = timezone.localdate()
+    qua_han = don.trang_thai == DatPhong.TrangThai.DANG_O and don.ngay_tra < hom_nay
     return render(request, "hotel/dat_phong_chi_tiet.html", {
         "don": don, "form": DichVuForm(), "hoa_don": HoaDon.objects.filter(dat_phong=don).first(),
+        "qua_han": qua_han, "hom_nay": hom_nay,
     })
 
 
@@ -136,6 +164,19 @@ def dat_phong_hanh_dong(request, pk, hanh_dong):
             return redirect("hoa_don", pk=hoa_don.pk)
     except services.LoiNghiepVu as loi:
         messages.error(request, str(loi))
+    return redirect("dat_phong_chi_tiet", pk=pk)
+
+
+@login_required
+@require_POST
+def xoa_dich_vu(request, pk, sd_pk):
+    get_object_or_404(DatPhong, pk=pk)
+    try:
+        services.xoa_dich_vu(pk, sd_pk)
+    except services.LoiNghiepVu as loi:
+        messages.error(request, str(loi))
+    else:
+        messages.success(request, "Đã xóa dịch vụ.")
     return redirect("dat_phong_chi_tiet", pk=pk)
 
 
@@ -175,7 +216,13 @@ def khach_hang_sua(request, pk):
 
 @login_required
 def hoa_don(request, pk):
-    hd = get_object_or_404(HoaDon.objects.select_related("dat_phong__khach", "nguoi_lap"), pk=pk)
+    hd = get_object_or_404(
+        HoaDon.objects.select_related("dat_phong__khach", "nguoi_lap").prefetch_related(
+            "dat_phong__chi_tiet__phong__loai",
+            "dat_phong__su_dung_dich_vu__dich_vu",
+        ),
+        pk=pk,
+    )
     return render(request, "hotel/hoa_don.html", {"hd": hd, "don": hd.dat_phong})
 
 

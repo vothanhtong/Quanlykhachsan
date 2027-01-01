@@ -1,19 +1,51 @@
 {% extends "hotel/base.html" %}
-{% block title %}Đăng nhập{% endblock %}
+{% block title %}Đăng nhập | Quản lý khách sạn{% endblock %}
 {% block khung %}
 <div class="dang-nhap">
-  <aside><p>Quản lý khách sạn</p></aside>
-  <main>
-    <form method="post">{% csrf_token %}
-      <h1 class="mb-4">Đăng nhập</h1>
-      {% if form.errors %}<div class="alert alert-danger" role="alert">Sai tên đăng nhập hoặc mật khẩu.</div>{% endif %}
-      <label for="id_username">Tên đăng nhập</label>
-      <input class="form-control mb-3" id="id_username" name="username" autocomplete="username" required autofocus>
-      <label for="id_password">Mật khẩu</label>
-      <input class="form-control mb-4" id="id_password" name="password" type="password" autocomplete="current-password" required>
-      <input type="hidden" name="next" value="{{ next }}">
-      <button class="btn btn-primary w-100">Đăng nhập</button>
-    </form>
+  <aside class="dang-nhap-trai" aria-label="Giới thiệu hệ thống">
+    <div class="dang-nhap-thuong-hieu">
+      <span class="bieu-tuong-ks" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true" focusable="false">
+          <rect x="2" y="2" width="24" height="24" rx="5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M8.5 21V13.5C8.5 10.46 10.96 8 14 8C17.04 8 19.5 10.46 19.5 13.5V21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="14" cy="13.5" r="2" fill="currentColor"/>
+          <path d="M14 15.5V20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span>Khách sạn</span>
+    </div>
+    <div class="dang-nhap-noi-dung">
+      <p class="dang-nhap-tieu-de">Quản lý lưu trú và quầy lễ tân</p>
+      <p class="dang-nhap-mo-ta">Phần mềm nội bộ hỗ trợ theo dõi phòng trống, xử lý nhận trả phòng và lập hóa đơn tại quầy.</p>
+      <ul class="dang-nhap-diem">
+        <li>Xem lịch phòng 14 ngày và cập nhật trạng thái dọn phòng</li>
+        <li>Tạo đơn đặt, ghi nhận dịch vụ và in hóa đơn khi trả phòng</li>
+        <li>Tra cứu hồ sơ khách hàng và báo cáo doanh thu theo ngày</li>
+      </ul>
+    </div>
+    <p class="dang-nhap-chan">Hệ thống vận hành nội bộ tại quầy lễ tân.</p>
+  </aside>
+  <main id="noi-dung" class="dang-nhap-phai" tabindex="-1">
+    <div class="dang-nhap-the">
+      <h1>Đăng nhập</h1>
+      <p class="phu-de">Nhập tài khoản nhân viên để bắt đầu ca làm việc.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% if form.errors %}
+        <div class="alert alert-danger" role="alert">Sai tên đăng nhập hoặc mật khẩu. Vui lòng kiểm tra lại.</div>
+        {% endif %}
+        <div class="mb-3">
+          <label for="id_username">Tên đăng nhập</label>
+          <input class="form-control" id="id_username" name="username" type="text" autocomplete="username" autocapitalize="none" required autofocus>
+        </div>
+        <div class="mb-4">
+          <label for="id_password">Mật khẩu</label>
+          <input class="form-control" id="id_password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="btn btn-primary w-100">Đăng nhập</button>
+      </form>
+    </div>
   </main>
 </div>
 {% endblock %}

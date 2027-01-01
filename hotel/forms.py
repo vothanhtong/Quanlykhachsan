@@ -28,6 +28,8 @@ class TimPhongForm(BootstrapForm):
     def clean(self):
         data = super().clean()
         nhan, tra = data.get("ngay_nhan"), data.get("ngay_tra")
+        if nhan and nhan < timezone.localdate():
+            self.add_error("ngay_nhan", "Ngày nhận không được ở quá khứ.")
         if nhan and tra and tra <= nhan:
             raise forms.ValidationError("Ngày trả phải sau ngày nhận.")
         return data

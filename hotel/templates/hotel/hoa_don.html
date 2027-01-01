@@ -1,11 +1,54 @@
 {% extends "hotel/base.html" %}
 {% block title %}Hóa đơn #{{ hd.pk }}{% endblock %}
 {% block content %}
-<div class="tam" style="max-width: 720px">
-  <div class="dau"><h1>Hóa đơn #{{ hd.pk }}</h1><button class="btn btn-vien khong-in" onclick="window.print()">In hóa đơn</button></div>
-  <p>Khách: <strong>{{ don.khach.ho_ten }}</strong>, {{ don.khach.sdt }}<br>
-    Lưu trú: {{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }}<br>
-    Lập lúc {{ hd.lap_luc|date:"H:i d/m/Y" }}, người lập: {{ hd.nguoi_lap }}</p>
-  {% include "hotel/_bang_tien.html" with tong=hd.tong %}
+<div class="hanh-dong justify-content-between mb-3 khong-in hoa-don">
+  <a class="btn btn-vien" href="{% url 'dat_phong_chi_tiet' don.pk %}">Quay lại đơn #{{ don.pk }}</a>
+  <button type="button" class="btn btn-primary" onclick="window.print()">In hóa đơn</button>
 </div>
+
+<article class="tam hoa-don">
+  <header class="hoa-don-dau">
+    <div>
+      <p class="phu small mb-1">Khách sạn</p>
+      <h1>Hóa đơn thanh toán #{{ hd.pk }}</h1>
+    </div>
+    <div class="text-sm-end so">
+      <div class="small phu">Thời điểm lập</div>
+      <strong>{{ hd.lap_luc|date:"H:i d/m/Y" }}</strong>
+    </div>
+  </header>
+
+  <dl class="thong-tin-luoi hoa-don-meta">
+    <div>
+      <dt>Khách hàng</dt>
+      <dd>{{ don.khach.ho_ten }}</dd>
+    </div>
+    <div>
+      <dt>Điện thoại</dt>
+      <dd class="so">{{ don.khach.sdt }}</dd>
+    </div>
+    {% if don.khach.so_giay_to %}
+    <div>
+      <dt>Số giấy tờ</dt>
+      <dd class="so">{{ don.khach.so_giay_to }}</dd>
+    </div>
+    {% endif %}
+    <div>
+      <dt>Thời gian lưu trú</dt>
+      <dd class="so">{{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }} ({{ don.so_dem }} đêm)</dd>
+    </div>
+    <div>
+      <dt>Mã đơn đặt</dt>
+      <dd class="so">#{{ don.pk }}</dd>
+    </div>
+    <div>
+      <dt>Người lập</dt>
+      <dd>{{ hd.nguoi_lap }}</dd>
+    </div>
+  </dl>
+
+  {% include "hotel/_bang_tien.html" with tong=hd.tong %}
+
+  <p class="phu small mt-4 mb-0">Cảm ơn quý khách đã lưu trú.</p>
+</article>
 {% endblock %}

@@ -12,6 +12,7 @@ urlpatterns = [
         r"^dat-phong/(?P<pk>\d+)/(?P<hanh_dong>check-in|check-out|huy|dich-vu)/$",
         views.dat_phong_hanh_dong, name="dat_phong_hanh_dong",
     ),
+    path("dat-phong/<int:pk>/dich-vu/<int:sd_pk>/xoa/", views.xoa_dich_vu, name="xoa_dich_vu"),
     path("khach-hang/", views.khach_hang_ds, name="khach_hang_ds"),
     path("khach-hang/<int:pk>/", views.khach_hang_chi_tiet, name="khach_hang_chi_tiet"),
     path("khach-hang/<int:pk>/sua/", views.khach_hang_sua, name="khach_hang_sua"),
