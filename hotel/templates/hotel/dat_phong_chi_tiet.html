@@ -1,34 +1,100 @@
 {% extends "hotel/base.html" %}
 {% block title %}Đơn #{{ don.pk }}{% endblock %}
 {% block content %}
-<div class="dau"><h1>Đơn #{{ don.pk }}, {{ don.khach.ho_ten }}</h1><span class="nhan {{ don.trang_thai }}">{{ don.get_trang_thai_display }}</span></div>
+<div class="dau">
+  <div>
+    <h1>Đơn #{{ don.pk }}: {{ don.khach.ho_ten }}</h1>
+    <p class="phu-de so">{{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }} ({{ don.so_dem }} đêm)</p>
+  </div>
+  <div class="hanh-dong">
+    <span class="nhan {{ don.trang_thai }}">{{ don.get_trang_thai_display }}</span>
+    {% if qua_han %}<span class="nhan qua-han">Quá hạn trả phòng</span>{% endif %}
+    <a class="btn btn-vien btn-sm" href="{% url 'dat_phong_ds' %}">Danh sách đơn</a>
+  </div>
+</div>
+
+{% if qua_han %}
+<div class="alert alert-danger" role="alert">
+  <strong>Quá hạn trả phòng:</strong> khách đã quá ngày trả phòng ({{ don.ngay_tra|date:"d/m/Y" }}). Vui lòng làm thủ tục check-out khi khách trả phòng.
+</div>
+{% endif %}
+
 <div class="dat">
   <div class="tam">
-    <h2>Chi phí</h2>
-    {% include "hotel/_bang_tien.html" with tong=don.tong_tien %}
+    <div class="tieu-de-muc">
+      <h2>Chi phí</h2>
+      <span class="phu small so">{{ don.chi_tiet.all|length }} phòng{% if don.su_dung_dich_vu.all %}, {{ don.su_dung_dich_vu.all|length }} dịch vụ{% endif %}</span>
+    </div>
+    {% include "hotel/_bang_tien.html" with tong=don.tong_tien cho_xoa_dv=True %}
+
     {% if don.trang_thai == 'DANG_O' %}
-    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'dich-vu' %}" class="mt-4">{% csrf_token %}
+    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'dich-vu' %}" class="mt-4 pt-3 border-top">
+      {% csrf_token %}
       <h2>Thêm dịch vụ</h2>
       <div class="row g-3 align-items-end">
         <div class="col-sm-6">{{ form.dich_vu.label_tag }}{{ form.dich_vu }}</div>
         <div class="col-sm-3">{{ form.so_luong.label_tag }}{{ form.so_luong }}</div>
-        <div class="col-sm-3"><button class="btn btn-vien w-100">Thêm</button></div>
+        <div class="col-sm-3"><button type="submit" class="btn btn-vien w-100">Thêm</button></div>
       </div>
     </form>
     {% endif %}
   </div>
+
   <aside class="tam tong-ket">
-    <h2>Lưu trú</h2>
-    <p>{{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }}<br>{{ don.so_dem }} đêm</p>
-    <p>Điện thoại: {{ don.khach.sdt }}{% if don.khach.so_giay_to %}<br>Giấy tờ: {{ don.khach.so_giay_to }}{% endif %}<br><a href="{% url 'khach_hang_chi_tiet' don.khach_id %}">Hồ sơ khách</a></p>
-    {% if don.ghi_chu %}<p>Ghi chú: {{ don.ghi_chu }}</p>{% endif %}
-    {% if don.trang_thai == 'DA_DAT' %}
-    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-in' %}">{% csrf_token %}<button class="btn btn-primary w-100 mb-2">Check-in</button></form>
-    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'huy' %}" onsubmit="return confirm('Hủy đơn này?')">{% csrf_token %}<button class="btn btn-outline-danger w-100">Hủy đơn</button></form>
-    {% elif don.trang_thai == 'DANG_O' %}
-    <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-out' %}" onsubmit="return confirm('Check-out và lập hóa đơn?')">{% csrf_token %}<button class="btn btn-primary w-100">Check-out và lập hóa đơn</button></form>
+    <h2>Thông tin lưu trú</h2>
+    <dl class="thong-tin-luoi mb-3">
+      <div>
+        <dt>Khách hàng</dt>
+        <dd><a href="{% url 'khach_hang_chi_tiet' don.khach_id %}">{{ don.khach.ho_ten }}</a></dd>
+      </div>
+      <div>
+        <dt>Điện thoại</dt>
+        <dd class="so">{{ don.khach.sdt }}</dd>
+      </div>
+      {% if don.khach.so_giay_to %}
+      <div>
+        <dt>Số giấy tờ</dt>
+        <dd class="so">{{ don.khach.so_giay_to }}</dd>
+      </div>
+      {% endif %}
+      <div>
+        <dt>Thời gian lưu trú</dt>
+        <dd class="so">{{ don.ngay_nhan|date:"d/m/Y" }} đến {{ don.ngay_tra|date:"d/m/Y" }} ({{ don.so_dem }} đêm)</dd>
+      </div>
+      <div>
+        <dt>Phòng</dt>
+        <dd class="so">{% for ct in don.chi_tiet.all %}{{ ct.phong }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+      </div>
+    </dl>
+
+    {% if don.ghi_chu %}
+    <div class="pt-2 mb-3 border-top">
+      <span class="d-block small phu fw-semibold mb-1">Ghi chú</span>
+      <p class="mb-0 small">{{ don.ghi_chu }}</p>
+    </div>
     {% endif %}
-    {% if hoa_don %}<a class="btn btn-primary w-100" href="{% url 'hoa_don' hoa_don.pk %}">Xem hóa đơn</a>{% endif %}
+
+    <div class="pt-3 border-top d-grid gap-2">
+      {% if don.trang_thai == 'DA_DAT' %}
+      <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-in' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary w-100">Check-in</button>
+      </form>
+      <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'huy' %}" onsubmit="return confirm('Hủy đơn này?')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger w-100">Hủy đơn</button>
+      </form>
+      {% elif don.trang_thai == 'DANG_O' %}
+      <form method="post" action="{% url 'dat_phong_hanh_dong' don.pk 'check-out' %}" onsubmit="return confirm('Check-out và lập hóa đơn?')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary w-100">Check-out và lập hóa đơn</button>
+      </form>
+      {% endif %}
+      {% if hoa_don %}
+      <a class="btn btn-primary w-100" href="{% url 'hoa_don' hoa_don.pk %}">Xem hóa đơn #{{ hoa_don.pk }}</a>
+      {% endif %}
+      <a class="btn btn-vien w-100" href="{% url 'khach_hang_chi_tiet' don.khach_id %}">Hồ sơ khách</a>
+    </div>
   </aside>
 </div>
 {% endblock %}

@@ -4,36 +4,86 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Quản lý khách sạn{% endblock %}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/400.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/500.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/600.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/700.css" rel="stylesheet">
+  <link href="{% static 'hotel/vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'hotel/vendor/fonts/be-vietnam-pro/be-vietnam-pro.css' %}" rel="stylesheet">
   <link href="{% static 'hotel/giao_dien.css' %}" rel="stylesheet">
 </head>
 <body>
+<a class="bo-qua" href="#noi-dung">Bỏ qua menu, tới nội dung chính</a>
 {% block khung %}
 {% with trang=request.resolver_match.url_name %}
 <div class="khung">
-  <header class="ben">
-    <a class="ten" href="{% url 'so_do_phong' %}">Khách sạn</a>
-    <nav aria-label="Menu chính">
-      <a href="{% url 'so_do_phong' %}" {% if trang == 'so_do_phong' %}aria-current="page"{% endif %}>Lịch phòng</a>
-      <a href="{% url 'dat_phong_ds' %}" {% if trang == 'dat_phong_ds' or trang == 'dat_phong_chi_tiet' or trang == 'hoa_don' %}aria-current="page"{% endif %}>Đơn đặt</a>
-      <a href="{% url 'dat_phong_moi' %}" {% if trang == 'dat_phong_moi' %}aria-current="page"{% endif %}>Đặt phòng</a>
-      <a href="{% url 'khach_hang_ds' %}" {% if trang == 'khach_hang_ds' or trang == 'khach_hang_chi_tiet' or trang == 'khach_hang_sua' %}aria-current="page"{% endif %}>Khách hàng</a>
-      {% if perms.hotel.xem_bao_cao %}<a href="{% url 'bao_cao' %}" {% if trang == 'bao_cao' %}aria-current="page"{% endif %}>Doanh thu</a>{% endif %}
-      {% if user.is_staff %}<a href="{% url 'admin:index' %}">Danh mục</a>{% endif %}
-    </nav>
-    <form class="nguoi" method="post" action="{% url 'logout' %}">{% csrf_token %}{{ user.username }} <button>Đăng xuất</button></form>
+  <header class="ben" id="thanh-ben">
+    <div class="ben-dau">
+      <a class="ten" href="{% url 'so_do_phong' %}">
+        <span class="bieu-tuong-ks" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none" aria-hidden="true" focusable="false">
+            <rect x="2" y="2" width="24" height="24" rx="5" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M8.5 21V13.5C8.5 10.46 10.96 8 14 8C17.04 8 19.5 10.46 19.5 13.5V21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="14" cy="13.5" r="2" fill="currentColor"/>
+            <path d="M14 15.5V20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>Khách sạn</span>
+      </a>
+      <button type="button" class="nut-menu" id="nut-menu" aria-expanded="false" aria-controls="menu-chinh">
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true" focusable="false">
+          <path d="M3 5.5H17M3 10H17M3 14.5H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span>Menu</span>
+      </button>
+    </div>
+    <div class="ben-than" id="menu-chinh">
+      <nav aria-label="Menu chính">
+        <p class="nhom-nav" aria-hidden="true">Lễ tân</p>
+        <a href="{% url 'so_do_phong' %}" {% if trang == 'so_do_phong' %}aria-current="page"{% endif %}>Lịch phòng</a>
+        <a href="{% url 'dat_phong_ds' %}" {% if trang == 'dat_phong_ds' or trang == 'dat_phong_chi_tiet' or trang == 'hoa_don' %}aria-current="page"{% endif %}>Đơn đặt</a>
+        <a href="{% url 'dat_phong_moi' %}" {% if trang == 'dat_phong_moi' %}aria-current="page"{% endif %}>Đặt phòng</a>
+        <p class="nhom-nav" aria-hidden="true">Quản lý</p>
+        <a href="{% url 'khach_hang_ds' %}" {% if trang == 'khach_hang_ds' or trang == 'khach_hang_chi_tiet' or trang == 'khach_hang_sua' %}aria-current="page"{% endif %}>Khách hàng</a>
+        {% if perms.hotel.xem_bao_cao %}<a href="{% url 'bao_cao' %}" {% if trang == 'bao_cao' %}aria-current="page"{% endif %}>Doanh thu</a>{% endif %}
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}">Danh mục</a>{% endif %}
+      </nav>
+      <form class="nguoi" method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <span class="nguoi-ten">
+          <span class="nguoi-chu-cai" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+          <span class="nguoi-ten-chu">{{ user.username }}</span>
+        </span>
+        <button type="submit">Đăng xuất</button>
+      </form>
+    </div>
   </header>
-  <main class="trang">
+  <main id="noi-dung" class="trang" tabindex="-1">
     {% for m in messages %}
     <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %}" role="status">{{ m }}</div>
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
 </div>
+<script>
+(() => {
+  const nut = document.getElementById("nut-menu");
+  const thanh = document.getElementById("thanh-ben");
+  if (!nut || !thanh) return;
+  document.documentElement.classList.add("js-menu");
+  const dong = (traTieuDiem) => {
+    thanh.classList.remove("mo");
+    nut.setAttribute("aria-expanded", "false");
+    if (traTieuDiem) nut.focus();
+  };
+  nut.addEventListener("click", () => {
+    const dangMo = thanh.classList.toggle("mo");
+    nut.setAttribute("aria-expanded", dangMo ? "true" : "false");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && thanh.classList.contains("mo")) dong(true);
+  });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth >= 960 && thanh.classList.contains("mo")) dong(false);
+  });
+})();
+</script>
 {% endwith %}
 {% endblock %}
 {% block script %}{% endblock %}

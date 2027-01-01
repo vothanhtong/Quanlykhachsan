@@ -2,39 +2,102 @@
 {% load tien static %}
 {% block title %}Đặt phòng{% endblock %}
 {% block content %}
-<div class="dau"><h1>Đặt phòng</h1></div>
-<form method="get" class="tam mb-3">
+<div class="dau">
+  <div>
+    <h1>Đặt phòng</h1>
+    <p class="phu-de">Chọn ngày lưu trú để kiểm tra phòng trống, sau đó chọn phòng và nhập thông tin khách.</p>
+  </div>
+  <div class="hanh-dong">
+    <a class="btn btn-vien" href="{% url 'so_do_phong' %}">Quay lại lịch phòng</a>
+  </div>
+</div>
+
+<form method="get" class="bo-loc">
+  <h2>1. Chọn ngày lưu trú</h2>
   <div class="row g-3 align-items-end">
     <div class="col-sm-4">{{ tim.ngay_nhan.label_tag }}{{ tim.ngay_nhan }}{{ tim.ngay_nhan.errors }}</div>
     <div class="col-sm-4">{{ tim.ngay_tra.label_tag }}{{ tim.ngay_tra }}{{ tim.ngay_tra.errors }}</div>
-    <div class="col-sm-4"><button class="btn btn-vien w-100">Tìm phòng trống</button></div>
+    <div class="col-sm-4"><button type="submit" class="btn btn-vien w-100">Tìm phòng trống</button></div>
   </div>
-  {{ tim.non_field_errors }}
+  {% if tim.non_field_errors %}
+  <div class="alert alert-danger mt-3 mb-0" role="alert">{{ tim.non_field_errors }}</div>
+  {% endif %}
 </form>
+
 {% if tim.is_valid %}
-<form method="post" id="form-dat" class="dat" data-dem="{{ so_dem }}">{% csrf_token %}
+<form method="post" id="form-dat" class="dat" data-dem="{{ so_dem }}">
+  {% csrf_token %}
   <input type="hidden" name="ngay_nhan" value="{{ tim.cleaned_data.ngay_nhan|date:'Y-m-d' }}">
   <input type="hidden" name="ngay_tra" value="{{ tim.cleaned_data.ngay_tra|date:'Y-m-d' }}">
+
   <div class="tam">
-    <h2>Chọn phòng</h2>
-    <div class="chon-phong mb-4">
+    <div class="tieu-de-muc">
+      <h2>2. Chọn phòng trống</h2>
+      <span class="phu small so">{{ phongs|length }} phòng còn trống</span>
+    </div>
+
+    {% if phongs %}
+    <div class="chon-phong mb-4" role="group" aria-label="Danh sách phòng trống">
       {% for p in phongs %}
-      <label><input type="checkbox" name="phong" value="{{ p.pk }}" data-gia="{{ p.loai.gia_dem }}" data-so="{{ p.so_phong }}" {% if p.pk in da_chon %}checked{% endif %}>
-        <b class="so">{{ p.so_phong }}</b>{{ p.loai }}, {{ p.loai.suc_chua }} người<br><span class="phu so">{{ p.loai.gia_dem|vnd }} đ/đêm</span></label>
-      {% empty %}<p>Hết phòng trong khoảng ngày này. Hãy thử ngày khác.</p>
+      <label>
+        <input type="checkbox" name="phong" value="{{ p.pk }}" data-gia="{{ p.loai.gia_dem }}" data-so="{{ p.so_phong }}" {% if p.pk in da_chon %}checked{% endif %}>
+        <b class="so">Phòng {{ p.so_phong }}</b>
+        <span class="d-block small">{{ p.loai }}, {{ p.loai.suc_chua }} người</span>
+        <span class="d-block phu small so mt-1">{{ p.loai.gia_dem|vnd }} đ/đêm</span>
+        {% if tim.cleaned_data.ngay_nhan == hom_nay and p.tinh_trang == 'DANG_DON' %}
+        <span class="nhan dang-don-nhat mt-2">Đang dọn</span>
+        {% endif %}
+      </label>
       {% endfor %}
     </div>
-    <h2>Thông tin khách</h2>
-    <div class="row g-3">
-      {% for f in khach %}<div class="col-md-6">{{ f.label_tag }}{{ f }}{{ f.errors }}</div>{% endfor %}
+    {% else %}
+    <div class="trang-thai-trong mb-4">
+      <strong>Hết phòng trong khoảng ngày này</strong>
+      <p class="mb-0">Hãy thử chọn ngày nhận hoặc ngày trả khác ở bước 1.</p>
+    </div>
+    {% endif %}
+
+    <div class="pt-3 border-top">
+      <h2>3. Thông tin khách</h2>
+      {% if khach.errors %}
+      <div class="alert alert-danger" role="alert">Vui lòng sửa các ô có thông báo lỗi bên dưới trước khi lưu đơn.</div>
+      {% endif %}
+      <div class="row g-3">
+        {% for f in khach %}
+        <div class="{% if f.name == 'ghi_chu' %}col-12{% else %}col-md-6{% endif %}">
+          {{ f.label_tag }}{{ f }}{{ f.errors }}
+        </div>
+        {% endfor %}
+      </div>
     </div>
   </div>
-  <aside class="tam tong-ket" aria-live="polite">
+
+  <aside class="tam tong-ket" aria-live="polite" aria-atomic="true">
     <h2>Tạm tính</h2>
-    <p class="mb-1">{{ tim.cleaned_data.ngay_nhan|date:"d/m/Y" }} đến {{ tim.cleaned_data.ngay_tra|date:"d/m/Y" }}, {{ so_dem }} đêm</p>
-    <p id="so-phong" class="phu">Chưa chọn phòng</p>
-    <p id="tam-tinh" class="tien so">0 đ</p>
-    <button class="btn btn-primary w-100">Lưu đơn đặt</button>
+    <div class="dong-tom-tat">
+      <span class="phu">Nhận phòng</span>
+      <strong class="so">{{ tim.cleaned_data.ngay_nhan|date:"d/m/Y" }}</strong>
+    </div>
+    <div class="dong-tom-tat">
+      <span class="phu">Trả phòng</span>
+      <strong class="so">{{ tim.cleaned_data.ngay_tra|date:"d/m/Y" }}</strong>
+    </div>
+    <div class="dong-tom-tat">
+      <span class="phu">Thời lượng</span>
+      <strong class="so">{{ so_dem }} đêm</strong>
+    </div>
+    <div class="dong-tom-tat">
+      <span class="phu">Phòng chọn</span>
+      <span id="so-phong" class="text-end fw-medium so">Chưa chọn phòng</span>
+    </div>
+
+    <div class="mt-3 pt-2">
+      <span class="d-block small phu">Tổng tiền phòng dự kiến</span>
+      <p id="tam-tinh" class="tien so mb-1">0 đ</p>
+      <p id="chi-tiet-gia" class="phu small mb-3">Chọn ít nhất 1 phòng để tính tiền.</p>
+    </div>
+
+    <button type="submit" class="btn btn-primary w-100"{% if not phongs %} disabled{% endif %}>Lưu đơn đặt</button>
   </aside>
 </form>
 {% endif %}

@@ -2,65 +2,248 @@
 {% load tien static %}
 {% block title %}Doanh thu{% endblock %}
 {% block content %}
-<div class="dau"><h1>Doanh thu</h1></div>
-<form method="get" class="tam mb-3" aria-label="Chọn khoảng ngày">
+<div class="dau">
+  <div>
+    <h1>Doanh thu</h1>
+    <p class="phu-de">Theo dõi doanh thu tiền phòng và dịch vụ theo khoảng ngày thực tế và tổng hợp từng tháng.</p>
+  </div>
+  {% if khoang %}
+  <div class="hanh-dong">
+    <a class="btn btn-vien" href="{% url 'bao_cao_csv' %}?tu_ngay={{ form.cleaned_data.tu_ngay|date:'Y-m-d' }}&amp;den_ngay={{ form.cleaned_data.den_ngay|date:'Y-m-d' }}">Xuất CSV</a>
+  </div>
+  {% endif %}
+</div>
+
+<form id="bo-loc-doanh-thu" method="get" class="bo-loc" aria-label="Chọn khoảng ngày xem doanh thu">
+  {% if form.errors %}
+    <div class="alert alert-danger" role="alert">
+      Khoảng ngày chưa hợp lệ. Hãy kiểm tra thông báo đỏ bên dưới rồi chọn lại ngày.
+    </div>
+  {% endif %}
   <div class="row g-3 align-items-end">
-    <div class="col-12 col-sm-6 col-lg-3">{{ form.tu_ngay.label_tag }}{{ form.tu_ngay }}</div>
-    <div class="col-12 col-sm-6 col-lg-3">{{ form.den_ngay.label_tag }}{{ form.den_ngay }}</div>
+    <div class="col-12 col-sm-6 col-lg-3">
+      {{ form.tu_ngay.label_tag }}
+      {{ form.tu_ngay }}
+      {{ form.tu_ngay.errors }}
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+      {{ form.den_ngay.label_tag }}
+      {{ form.den_ngay }}
+      {{ form.den_ngay.errors }}
+    </div>
     <div class="col-12 col-lg-6 d-flex flex-wrap gap-2">
-      <button class="btn btn-primary">Xem</button>
-      {% if khoang %}<a class="btn btn-vien" href="{% url 'bao_cao_csv' %}?tu_ngay={{ form.cleaned_data.tu_ngay|date:'Y-m-d' }}&amp;den_ngay={{ form.cleaned_data.den_ngay|date:'Y-m-d' }}">Xuất CSV</a>{% endif %}
+      <button type="submit" class="btn btn-primary">Xem doanh thu</button>
     </div>
   </div>
-  {{ form.tu_ngay.errors }}{{ form.den_ngay.errors }}
+  {{ form.non_field_errors }}
+  <div class="goi-y-ngay" role="group" aria-label="Chọn nhanh khoảng ngày">
+    <a class="btn btn-vien btn-sm" href="{% url 'bao_cao' %}">Tháng này</a>
+    <button type="button" class="btn btn-vien btn-sm" data-ky-nhanh="7" hidden>7 ngày gần đây</button>
+    <button type="button" class="btn btn-vien btn-sm" data-ky-nhanh="30" hidden>30 ngày gần đây</button>
+    <button type="button" class="btn btn-vien btn-sm" data-ky-nhanh="thang-truoc" hidden>Tháng trước</button>
+    {% for t in theo_thang|slice:":3" %}
+      <a class="btn btn-vien btn-sm so" href="?tu_ngay={{ t.tu|date:'Y-m-d' }}&amp;den_ngay={{ t.den|date:'Y-m-d' }}">Tháng {{ t.thang|date:"m/Y" }}</a>
+    {% endfor %}
+  </div>
 </form>
 
 {% if khoang %}
 <ul class="tom-tat so">
-  <li><strong>{{ khoang.tong.so_hd }}</strong>hóa đơn</li>
-  <li><strong>{{ khoang.tong.tien_phong|vnd }} đ</strong>tiền phòng</li>
-  <li><strong>{{ khoang.tong.tien_dich_vu|vnd }} đ</strong>tiền dịch vụ</li>
-  <li><strong>{{ khoang.tong.tong|vnd }} đ</strong>tổng doanh thu</li>
+  <li class="tom-tat-chinh">
+    <strong>{{ khoang.tong.tong|vnd }} đ</strong>
+    <span class="nhan-chi-so">tổng doanh thu</span>
+  </li>
+  <li>
+    <strong>{{ khoang.tong.tien_phong|vnd }} đ</strong>
+    <span class="nhan-chi-so">tiền phòng</span>
+  </li>
+  <li>
+    <strong>{{ khoang.tong.tien_dich_vu|vnd }} đ</strong>
+    <span class="nhan-chi-so">tiền dịch vụ</span>
+  </li>
+  <li>
+    <strong>{{ khoang.tong.so_hd }}</strong>
+    <span class="nhan-chi-so">hóa đơn đã lập</span>
+  </li>
 </ul>
+
 <section class="tam mb-4">
-  <h2>Doanh thu theo ngày, {{ form.cleaned_data.tu_ngay|date:"d/m/Y" }} đến {{ form.cleaned_data.den_ngay|date:"d/m/Y" }}</h2>
+  <div class="tieu-de-muc">
+    <h2>Doanh thu theo ngày, {{ form.cleaned_data.tu_ngay|date:"d/m/Y" }} đến {{ form.cleaned_data.den_ngay|date:"d/m/Y" }}</h2>
+    {% if khoang.tong.tong > 0 %}
+      {% widthratio khoang.tong.tien_phong khoang.tong.tong 100 as ti_le_phong %}
+      {% widthratio khoang.tong.tien_dich_vu khoang.tong.tong 100 as ti_le_dv %}
+      <span class="phu small so">Phòng {{ ti_le_phong }}% · Dịch vụ {{ ti_le_dv }}%</span>
+    {% endif %}
+  </div>
+
   {% if bieu_do %}
-  <div class="bieu-do"><canvas id="bieu-do-doanh-thu" role="img" aria-label="Biểu đồ cột chồng tiền phòng và tiền dịch vụ theo ngày. Số liệu chi tiết ở bảng ngay bên dưới."></canvas></div>
-  <p id="bieu-do-loi" class="phu" hidden>Không tải được thư viện vẽ biểu đồ (máy cần có mạng). Số liệu vẫn có trong bảng bên dưới.</p>
+  {% if khoang.tong.tong > 0 %}
+  <div class="mb-3" aria-label="Tỷ trọng tiền phòng và dịch vụ">
+    <div class="progress-stacked" style="height: 8px; background: var(--nen-phu); border-radius: 4px; overflow: hidden;">
+      <div class="progress" role="progressbar" aria-label="Tỷ trọng tiền phòng" aria-valuenow="{{ ti_le_phong }}" aria-valuemin="0" aria-valuemax="100" style="width: {{ ti_le_phong }}%">
+        <div class="progress-bar" style="background-color: var(--bd-phong);"></div>
+      </div>
+      <div class="progress" role="progressbar" aria-label="Tỷ trọng tiền dịch vụ" aria-valuenow="{{ ti_le_dv }}" aria-valuemin="0" aria-valuemax="100" style="width: {{ ti_le_dv }}%">
+        <div class="progress-bar" style="background-color: var(--bd-dich-vu);"></div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="bieu-do">
+    <canvas id="bieu-do-doanh-thu" role="img" aria-label="Biểu đồ cột chồng tiền phòng và tiền dịch vụ theo ngày từ {{ form.cleaned_data.tu_ngay|date:'d/m/Y' }} đến {{ form.cleaned_data.den_ngay|date:'d/m/Y' }}. Số liệu chi tiết ở bảng ngay bên dưới."></canvas>
+  </div>
+  <noscript>
+    <div class="alert alert-warning mt-3 mb-0" role="status">
+      Trình duyệt đang tắt JavaScript nên không vẽ được biểu đồ. Hãy mở bảng số liệu từng ngày bên dưới để xem chi tiết.
+    </div>
+  </noscript>
+  <div id="bieu-do-loi" class="alert alert-warning mt-3 mb-0" role="alert" hidden>
+    Không tải được thư viện vẽ biểu đồ cục bộ. Số liệu chi tiết đã được mở sẵn trong bảng bên dưới.
+  </div>
   {{ bieu_do|json_script:"du-lieu-bieu-do" }}
-  <details id="bang-so-lieu" class="mt-3">
+
+  <details id="bang-so-lieu" class="chi-tiet-bang">
     <summary>Xem số liệu từng ngày</summary>
-    <div class="table-responsive mt-2"><table class="table table-sm so">
-      <thead><tr><th>Ngày</th><th class="text-end">Hóa đơn</th><th class="text-end">Tiền phòng</th><th class="text-end">Dịch vụ</th><th class="text-end">Tổng (đ)</th></tr></thead>
-      <tbody>
-      {% for d in khoang.cac_ngay %}
-        <tr><td>{{ d.ngay|date:"d/m/Y" }}</td><td class="text-end">{{ d.so_hd }}</td><td class="text-end">{{ d.tien_phong|vnd }}</td>
-          <td class="text-end">{{ d.tien_dich_vu|vnd }}</td><td class="text-end">{{ d.tong|vnd }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
+    <div class="table-responsive mt-2">
+      <table class="table table-hover table-sm align-middle so">
+        <thead>
+          <tr>
+            <th scope="col">Ngày</th>
+            <th scope="col" class="text-end">Hóa đơn</th>
+            <th scope="col" class="text-end">Tiền phòng</th>
+            <th scope="col" class="text-end">Dịch vụ</th>
+            <th scope="col" class="text-end">Tổng (đ)</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for d in khoang.cac_ngay %}
+          <tr>
+            <td>{{ d.ngay|date:"d/m/Y" }}</td>
+            <td class="text-end">{{ d.so_hd }}</td>
+            <td class="text-end">{{ d.tien_phong|vnd }}</td>
+            <td class="text-end">{{ d.tien_dich_vu|vnd }}</td>
+            <td class="text-end fw-semibold">{{ d.tong|vnd }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Tổng cộng</th>
+            <td class="text-end">{{ khoang.tong.so_hd }}</td>
+            <td class="text-end">{{ khoang.tong.tien_phong|vnd }}</td>
+            <td class="text-end">{{ khoang.tong.tien_dich_vu|vnd }}</td>
+            <td class="text-end">{{ khoang.tong.tong|vnd }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   </details>
   {% else %}
-  <p class="mb-0">Chưa có hóa đơn trong khoảng này. Doanh thu được ghi nhận khi check-out.</p>
+  <div class="trang-thai-trong">
+    <strong>Chưa có hóa đơn trong khoảng này</strong>
+    <p class="mb-2">Doanh thu được ghi nhận khi hoàn tất check-out. Hãy chọn khoảng ngày khác hoặc bấm một tháng bên dưới.</p>
+    <a class="btn btn-vien btn-sm" href="{% url 'bao_cao' %}">Xem tháng này</a>
+  </div>
   {% endif %}
+</section>
+{% else %}
+<section class="tam mb-4">
+  <div class="trang-thai-trong">
+    <strong>Chưa thể tính doanh thu cho khoảng ngày vừa nhập</strong>
+    <p class="mb-2">Hãy điều chỉnh ngày bắt đầu và ngày kết thúc ở khung lọc phía trên.</p>
+    <a class="btn btn-vien btn-sm" href="{% url 'bao_cao' %}">Quay về tháng này</a>
+  </div>
 </section>
 {% endif %}
 
-<h2>Doanh thu theo tháng</h2>
-<div class="tam table-responsive"><table class="table align-middle so">
-  <thead><tr><th>Tháng</th><th class="d-none d-md-table-cell" style="width: 30%"><span class="visually-hidden">So sánh</span></th><th class="text-end">Hóa đơn</th><th class="text-end">Tiền phòng</th><th class="text-end">Dịch vụ</th><th class="text-end">Tổng (đ)</th></tr></thead>
-  <tbody>
-  {% for t in theo_thang %}
-    <tr><td><a href="?tu_ngay={{ t.tu|date:'Y-m-d' }}&amp;den_ngay={{ t.den|date:'Y-m-d' }}" title="Xem từng ngày của tháng {{ t.thang|date:'m/Y' }}">{{ t.thang|date:"m/Y" }}</a></td>
-      <td class="d-none d-md-table-cell"><div class="cot-tien" style="width: {% widthratio t.doanh_thu cao_nhat 100 %}%"></div></td>
-      <td class="text-end">{{ t.so_hd }}</td><td class="text-end">{{ t.phong|vnd }}</td><td class="text-end">{{ t.dich_vu|vnd }}</td>
-      <td class="text-end"><strong>{{ t.doanh_thu|vnd }}</strong></td></tr>
-  {% empty %}<tr><td colspan="6">Chưa có hóa đơn. Doanh thu xuất hiện sau lần check-out đầu tiên.</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div>
+<section class="tam">
+  <div class="tieu-de-muc">
+    <h2>Doanh thu theo tháng</h2>
+    {% if theo_thang %}<span class="phu small">Bấm vào tháng để xem chi tiết từng ngày</span>{% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle so">
+      <thead>
+        <tr>
+          <th scope="col">Tháng</th>
+          <th scope="col" class="d-none d-md-table-cell" style="width: 28%"><span class="visually-hidden">So sánh mức doanh thu</span></th>
+          <th scope="col" class="text-end">Hóa đơn</th>
+          <th scope="col" class="text-end">Tiền phòng</th>
+          <th scope="col" class="text-end">Dịch vụ</th>
+          <th scope="col" class="text-end">Tổng (đ)</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for t in theo_thang %}
+        <tr>
+          <td>
+            <a class="fw-semibold" href="?tu_ngay={{ t.tu|date:'Y-m-d' }}&amp;den_ngay={{ t.den|date:'Y-m-d' }}" title="Xem từng ngày của tháng {{ t.thang|date:'m/Y' }}">{{ t.thang|date:"m/Y" }}</a>
+          </td>
+          <td class="d-none d-md-table-cell">
+            <div class="thanh-nen" aria-hidden="true">
+              <div class="cot-tien" style="width: {% widthratio t.doanh_thu cao_nhat 100 %}%"></div>
+            </div>
+          </td>
+          <td class="text-end">{{ t.so_hd }}</td>
+          <td class="text-end">{{ t.phong|vnd }}</td>
+          <td class="text-end">{{ t.dich_vu|vnd }}</td>
+          <td class="text-end"><strong>{{ t.doanh_thu|vnd }}</strong></td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="6">
+            <div class="trang-thai-trong">
+              <strong>Chưa có hóa đơn nào</strong>
+              <p class="mb-0">Doanh thu theo tháng sẽ tự động tổng hợp sau lần check-out đầu tiên.</p>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}
-{% block script %}{% if bieu_do %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+{% block script %}
+<script>
+(() => {
+  const form = document.getElementById("bo-loc-doanh-thu");
+  const oTu = document.getElementById("id_tu_ngay");
+  const oDen = document.getElementById("id_den_ngay");
+  if (!form || !oTu || !oDen) return;
+
+  const dinhDang = (d) => {
+    const nam = d.getFullYear();
+    const thang = String(d.getMonth() + 1).padStart(2, "0");
+    const ngay = String(d.getDate()).padStart(2, "0");
+    return `${nam}-${thang}-${ngay}`;
+  };
+
+  form.querySelectorAll("[data-ky-nhanh]").forEach((nut) => {
+    nut.hidden = false;
+    nut.addEventListener("click", () => {
+      const nay = new Date();
+      const kieu = nut.getAttribute("data-ky-nhanh");
+      let tu, den;
+      if (kieu === "thang-truoc") {
+        tu = new Date(nay.getFullYear(), nay.getMonth() - 1, 1);
+        den = new Date(nay.getFullYear(), nay.getMonth(), 0);
+      } else {
+        const soNgay = parseInt(kieu, 10) || 7;
+        den = nay;
+        tu = new Date(nay.getFullYear(), nay.getMonth(), nay.getDate() - (soNgay - 1));
+      }
+      oTu.value = dinhDang(tu);
+      oDen.value = dinhDang(den);
+      form.submit();
+    });
+  });
+})();
+</script>
+{% if bieu_do %}
+<script src="{% static 'hotel/vendor/chartjs/chart.umd.min.js' %}"></script>
 <script src="{% static 'hotel/bieu_do.js' %}"></script>
-{% endif %}{% endblock %}
+{% endif %}
+{% endblock %}

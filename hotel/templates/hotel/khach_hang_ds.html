@@ -2,29 +2,80 @@
 {% load tien %}
 {% block title %}Khách hàng{% endblock %}
 {% block content %}
-<div class="dau"><h1>Khách hàng</h1></div>
-<form method="get" class="tam mb-3" role="search">
+<div class="dau">
+  <div>
+    <h1>Khách hàng</h1>
+    <p class="phu-de">Danh bạ khách lưu trú, số lần ở thực tế và tổng chi tiêu theo hóa đơn.</p>
+  </div>
+  <div class="hanh-dong">
+    <a class="btn btn-primary" href="{% url 'dat_phong_moi' %}">Đặt phòng mới</a>
+  </div>
+</div>
+
+<form method="get" class="bo-loc" role="search" aria-label="Tìm kiếm khách hàng">
   <label for="tim-khach">Tìm theo họ tên hoặc số điện thoại</label>
-  <div class="row g-2">
-    <div class="col-12 col-sm"><input id="tim-khach" class="form-control" type="search" name="q" value="{{ tu_khoa }}" placeholder="Ví dụ: Lan hoặc 0901 234"></div>
-    <div class="col-auto"><button class="btn btn-primary">Tìm</button></div>
-    {% if tu_khoa %}<div class="col-auto"><a class="btn btn-vien" href="{% url 'khach_hang_ds' %}">Xóa tìm kiếm</a></div>{% endif %}
+  <div class="row g-2 align-items-center">
+    <div class="col-12 col-sm">
+      <input id="tim-khach" class="form-control" type="search" name="q" value="{{ tu_khoa }}" autocomplete="off" placeholder="Ví dụ: Lan hoặc 0901 234">
+    </div>
+    <div class="col-auto d-flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">Tìm</button>
+      {% if tu_khoa %}<a class="btn btn-vien" href="{% url 'khach_hang_ds' %}">Xóa tìm kiếm</a>{% endif %}
+    </div>
   </div>
 </form>
-{% if tu_khoa and khachs.paginator.count %}<p class="phu" role="status">Tìm thấy {{ khachs.paginator.count }} khách khớp «{{ tu_khoa }}».</p>{% endif %}
-<div class="tam table-responsive"><table class="table table-hover align-middle so">
-  <thead><tr><th>Khách</th><th class="text-end">Số lần đã ở</th><th class="text-end">Tổng tiền (đ)</th></tr></thead>
-  <tbody>
-  {% for k in khachs %}
-    <tr>
-      <td><a href="{% url 'khach_hang_chi_tiet' k.pk %}"><strong>{{ k.ho_ten }}</strong></a><br><span class="phu small">{{ k.sdt }}</span></td>
-      <td class="text-end">{{ k.so_lan_o }}</td>
-      <td class="text-end">{{ k.tong_tien|vnd }}</td>
-    </tr>
-  {% empty %}
-    <tr><td colspan="3">{% if tu_khoa %}Không tìm thấy khách khớp «{{ tu_khoa }}». Hãy thử một phần tên hoặc vài chữ số trong số điện thoại.{% else %}Chưa có khách nào. Khách được tạo tự động khi đặt phòng.{% endif %}</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div>
+
+{% if tu_khoa and khachs.paginator.count %}
+  <p class="phu small mb-2 so" role="status">Tìm thấy {{ khachs.paginator.count }} khách khớp «{{ tu_khoa }}».</p>
+{% elif khachs.paginator.count %}
+  <p class="phu small mb-2 so">Danh bạ hiện có {{ khachs.paginator.count }} khách hàng.</p>
+{% endif %}
+
+<div class="bang-boc">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle so">
+      <thead>
+        <tr>
+          <th scope="col">Khách hàng</th>
+          <th scope="col" class="d-none d-md-table-cell">Giấy tờ</th>
+          <th scope="col" class="text-end">Số lần đã ở</th>
+          <th scope="col" class="text-end">Tổng tiền (đ)</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for k in khachs %}
+        <tr>
+          <td>
+            <a class="fw-semibold" href="{% url 'khach_hang_chi_tiet' k.pk %}">{{ k.ho_ten }}</a>
+            <div class="phu small so">{{ k.sdt }}</div>
+          </td>
+          <td class="d-none d-md-table-cell">
+            {% if k.so_giay_to %}{{ k.so_giay_to }}{% else %}<span class="phu">Chưa cập nhật</span>{% endif %}
+          </td>
+          <td class="text-end">{{ k.so_lan_o }}</td>
+          <td class="text-end fw-semibold">{{ k.tong_tien|vnd }}</td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="4">
+            <div class="trang-thai-trong">
+              {% if tu_khoa %}
+                <strong>Không tìm thấy khách khớp «{{ tu_khoa }}»</strong>
+                <p class="mb-2">Hãy thử một phần họ tên hoặc vài chữ số trong số điện thoại.</p>
+                <a class="btn btn-vien btn-sm" href="{% url 'khach_hang_ds' %}">Xóa tìm kiếm</a>
+              {% else %}
+                <strong>Chưa có khách nào</strong>
+                <p class="mb-2">Hồ sơ khách được tạo tự động khi đặt phòng.</p>
+                <a class="btn btn-primary btn-sm" href="{% url 'dat_phong_moi' %}">Đặt phòng mới</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
 {% include "hotel/_phan_trang.html" with trang_ds=khachs %}
 {% endblock %}

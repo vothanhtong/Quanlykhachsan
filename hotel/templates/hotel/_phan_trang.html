@@ -3,11 +3,21 @@ Phân trang dùng chung. Gọi: {% include "hotel/_phan_trang.html" with trang_d
 {% querystring %} giữ nguyên mọi tham số đang có trên đường dẫn (từ khóa, ngày, trạng thái), chỉ đổi số trang.
 {% endcomment %}
 {% if trang_ds.paginator.num_pages > 1 %}
-<nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Phân trang">
-  {% if trang_ds.has_previous %}<a class="btn btn-vien" href="{% querystring trang=trang_ds.previous_page_number %}">‹ Trang trước</a>
-  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">‹ Trang trước</span>{% endif %}
-  <span class="phu so">Trang {{ trang_ds.number }}/{{ trang_ds.paginator.num_pages }}</span>
-  {% if trang_ds.has_next %}<a class="btn btn-vien" href="{% querystring trang=trang_ds.next_page_number %}">Trang sau ›</a>
-  {% else %}<span class="btn btn-vien disabled" aria-disabled="true">Trang sau ›</span>{% endif %}
+<nav class="phan-trang" aria-label="Phân trang">
+  <p class="phu so small mb-0">
+    Hiển thị {{ trang_ds.start_index }} đến {{ trang_ds.end_index }} trong {{ trang_ds.paginator.count }} mục (trang {{ trang_ds.number }}/{{ trang_ds.paginator.num_pages }})
+  </p>
+  <div class="hanh-dong">
+    {% if trang_ds.has_previous %}
+      <a class="btn btn-vien" href="{% querystring trang=trang_ds.previous_page_number %}">‹ Trang trước</a>
+    {% else %}
+      <button type="button" class="btn btn-vien" disabled>‹ Trang trước</button>
+    {% endif %}
+    {% if trang_ds.has_next %}
+      <a class="btn btn-vien" href="{% querystring trang=trang_ds.next_page_number %}">Trang sau ›</a>
+    {% else %}
+      <button type="button" class="btn btn-vien" disabled>Trang sau ›</button>
+    {% endif %}
+  </div>
 </nav>
 {% endif %}

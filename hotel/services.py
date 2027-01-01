@@ -1,6 +1,6 @@
 """Nghiệp vụ khách sạn. Quy tắc đặt ở đây, views.py chỉ nhận yêu cầu và trả giao diện."""
 import re
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
@@ -32,12 +32,17 @@ def phong_trong(ngay_nhan, ngay_tra):
 
     Hai khoảng trùng nhau khi: nhận mới < trả cũ VÀ trả mới > nhận cũ.
     Khách cũ trả và khách mới nhận trong cùng một ngày thì không trùng.
+    Nếu nhận phòng từ hôm nay trở về trước, loại thêm phòng đang có khách ở quá hạn chưa trả.
     """
-    ban = ChiTietDatPhong.objects.filter(
+    hom_nay = timezone.localdate()
+    dieu_kien = Q(
         dat_phong__trang_thai__in=[TT.DA_DAT, TT.DANG_O],
         dat_phong__ngay_nhan__lt=ngay_tra,
         dat_phong__ngay_tra__gt=ngay_nhan,
-    ).values("phong_id")
+    )
+    if ngay_nhan <= hom_nay:
+        dieu_kien |= Q(dat_phong__trang_thai=TT.DANG_O, dat_phong__ngay_tra__lt=hom_nay)
+    ban = ChiTietDatPhong.objects.filter(dieu_kien).values("phong_id")
     return (
         Phong.objects.exclude(tinh_trang=Phong.TinhTrang.BAO_TRI)
         .exclude(pk__in=ban)
@@ -50,22 +55,31 @@ def lich_phong(tu_ngay, so_ngay=14):
     nên khách trả và khách nhận cùng ngày không đè lên nhau."""
     hom_nay = timezone.localdate()
     den_ngay = tu_ngay + timedelta(days=so_ngay)
+    dang_o_ids = set(
+        ChiTietDatPhong.objects.filter(dat_phong__trang_thai=TT.DANG_O).values_list(
+            "phong_id", flat=True
+        )
+    )
     theo_phong = {}
     for ct in ChiTietDatPhong.objects.filter(
-        dat_phong__trang_thai__in=[TT.DA_DAT, TT.DANG_O], dat_phong__ngay_nhan__lt=den_ngay
+        Q(dat_phong__ngay_tra__gte=tu_ngay) | Q(dat_phong__trang_thai=TT.DANG_O),
+        dat_phong__trang_thai__in=[TT.DA_DAT, TT.DANG_O],
+        dat_phong__ngay_nhan__lt=den_ngay,
     ).select_related("dat_phong__khach"):
         theo_phong.setdefault(ct.phong_id, []).append(ct.dat_phong)
 
     hang = []
     for phong in Phong.objects.select_related("loai"):
-        thanh, dem_ban, co_khach = [], set(), False
+        thanh, dem_ban = [], set()
+        co_khach = phong.pk in dang_o_ids
         for don in theo_phong.get(phong.pk, []):
             dang_o = don.trang_thai == TT.DANG_O
-            co_khach = co_khach or dang_o
             qua_han = dang_o and don.ngay_tra < hom_nay
             ngay_tra = hom_nay if qua_han else don.ngay_tra
             i, j = (don.ngay_nhan - tu_ngay).days, (ngay_tra - tu_ngay).days
             dem_ban.update(range(i, j))
+            if qua_han:
+                dem_ban.add((hom_nay - tu_ngay).days)
             if j >= 0:
                 thanh.append({
                     "don": don, "qua_han": qua_han,
@@ -99,10 +113,13 @@ def tao_dat_phong(*, ho_ten, sdt, so_giay_to, ngay_nhan, ngay_tra, phong_ids, gh
     if len(phongs) != len(phong_ids):
         raise LoiNghiepVu("Có phòng vừa được người khác đặt. Hãy tìm lại phòng trống.")
 
-    # Số điện thoại đã có thì dùng lại khách cũ, giữ nguyên thông tin đã lưu.
-    khach, _ = KhachHang.objects.get_or_create(
+    # Số điện thoại đã có thì dùng lại khách cũ; bổ sung số giấy tờ nếu hồ sơ cũ còn trống.
+    khach, created = KhachHang.objects.get_or_create(
         sdt=sdt, defaults={"ho_ten": ho_ten, "so_giay_to": so_giay_to}
     )
+    if not created and not khach.so_giay_to and so_giay_to:
+        khach.so_giay_to = so_giay_to
+        khach.save(update_fields=["so_giay_to"])
     don = DatPhong.objects.create(
         khach=khach, ngay_nhan=ngay_nhan, ngay_tra=ngay_tra, ghi_chu=ghi_chu
     )
@@ -110,6 +127,18 @@ def tao_dat_phong(*, ho_ten, sdt, so_giay_to, ngay_nhan, ngay_tra, phong_ids, gh
         ChiTietDatPhong(dat_phong=don, phong=p, gia=p.loai.gia_dem) for p in phongs
     )
     return don
+
+
+@transaction.atomic
+def hoan_thanh_don_phong(pk):
+    phong = Phong.objects.select_for_update().filter(pk=pk).first()
+    if phong is None:
+        raise LoiNghiepVu("Không tìm thấy phòng.")
+    if phong.tinh_trang != Phong.TinhTrang.DANG_DON:
+        raise LoiNghiepVu("Chỉ đánh dấu đã dọn với phòng đang dọn.")
+    phong.tinh_trang = Phong.TinhTrang.SAN_SANG
+    phong.save(update_fields=["tinh_trang"])
+    return phong
 
 
 def _khoa_don(pk, trang_thai, thong_bao):
@@ -127,11 +156,20 @@ def check_in(pk):
         raise LoiNghiepVu("Chưa tới ngày nhận phòng.")
     if hom_nay >= don.ngay_tra:
         raise LoiNghiepVu("Đơn đã quá ngày trả, không thể check-in.")
-    for ct in don.chi_tiet.select_related("phong"):
+    chi_tiets = list(don.chi_tiet.select_related("phong"))
+    if not chi_tiets:
+        raise LoiNghiepVu("Đơn đặt phòng không có phòng nào.")
+    for ct in chi_tiets:
         if ct.phong.tinh_trang != Phong.TinhTrang.SAN_SANG:
             raise LoiNghiepVu(f"Phòng {ct.phong} chưa sẵn sàng.")
-        if ct.phong.chi_tiet.filter(dat_phong__trang_thai=TT.DANG_O).exists():
-            raise LoiNghiepVu(f"Phòng {ct.phong} vẫn còn khách chưa trả.")
+    phong_ids = [ct.phong_id for ct in chi_tiets]
+    co_khach = (
+        ChiTietDatPhong.objects.filter(phong_id__in=phong_ids, dat_phong__trang_thai=TT.DANG_O)
+        .select_related("phong")
+        .first()
+    )
+    if co_khach:
+        raise LoiNghiepVu(f"Phòng {co_khach.phong} vẫn còn khách chưa trả.")
     don.trang_thai = TT.DANG_O
     don.save(update_fields=["trang_thai"])
 
@@ -145,10 +183,23 @@ def huy(pk):
 
 @transaction.atomic
 def them_dich_vu(pk, dich_vu, so_luong):
+    if not dich_vu.dang_ban:
+        raise LoiNghiepVu("Dịch vụ này hiện ngừng bán.")
+    if not isinstance(so_luong, int) or isinstance(so_luong, bool) or not (1 <= so_luong <= 999):
+        raise LoiNghiepVu("Số lượng dịch vụ phải từ 1 đến 999.")
     don = _khoa_don(pk, TT.DANG_O, "Chỉ thêm dịch vụ khi khách đang ở.")
     return SuDungDichVu.objects.create(
         dat_phong=don, dich_vu=dich_vu, so_luong=so_luong, gia=dich_vu.gia
     )
+
+
+@transaction.atomic
+def xoa_dich_vu(don_pk, su_dung_pk):
+    don = _khoa_don(don_pk, TT.DANG_O, "Chỉ xóa dịch vụ khi khách đang ở.")
+    sd = SuDungDichVu.objects.filter(pk=su_dung_pk, dat_phong=don).first()
+    if sd is None:
+        raise LoiNghiepVu("Không tìm thấy dịch vụ cần xóa trong đơn này.")
+    sd.delete()
 
 
 @transaction.atomic
@@ -164,7 +215,9 @@ def check_out(pk, nguoi_lap):
     )
     don.trang_thai = TT.DA_TRA
     don.save(update_fields=["trang_thai"])
-    Phong.objects.filter(chi_tiet__dat_phong=don).update(tinh_trang=Phong.TinhTrang.DANG_DON)
+    Phong.objects.filter(chi_tiet__dat_phong=don).exclude(
+        tinh_trang=Phong.TinhTrang.BAO_TRI
+    ).update(tinh_trang=Phong.TinhTrang.DANG_DON)
     return hoa_don
 
 
@@ -268,18 +321,20 @@ def doanh_thu_theo_ngay(tu_ngay, den_ngay):
     Doanh thu tính vào ngày lập hóa đơn (ngày check-out) theo giờ Việt Nam. Ngày không có hóa đơn
     vẫn có mặt với số 0 để trục thời gian liền mạch. Trả về {"cac_ngay": [...], "tong": {...}}.
     """
+    bo_loc = {"lap_luc__lte": timezone.make_aware(datetime.combine(den_ngay, time.max))}
+    if tu_ngay > date.min:
+        bo_loc["lap_luc__gte"] = timezone.make_aware(datetime.combine(tu_ngay, time.min))
     theo_ngay = {
         r["ngay"]: r
-        for r in HoaDon.objects.filter(lap_luc__date__gte=tu_ngay, lap_luc__date__lte=den_ngay)
+        for r in HoaDon.objects.filter(**bo_loc)
         .annotate(ngay=TruncDate("lap_luc"))  # TruncDate đổi sang giờ Việt Nam (TIME_ZONE) rồi mới cắt lấy ngày
         .values("ngay")
         .annotate(so_hd=Count("id"), tien_phong=Sum("tien_phong"), tien_dich_vu=Sum("tien_dich_vu"), tong=Sum("tong"))
     }
     so_khong = {"so_hd": 0, "tien_phong": 0, "tien_dich_vu": 0, "tong": 0}
     cac_ngay = []
-    ngay = tu_ngay
-    while ngay <= den_ngay:
+    for i in range((den_ngay - tu_ngay).days + 1):
+        ngay = tu_ngay + timedelta(days=i)
         r = theo_ngay.get(ngay, so_khong)
         cac_ngay.append({"ngay": ngay, **{k: r[k] for k in so_khong}})
-        ngay += timedelta(days=1)
     return {"cac_ngay": cac_ngay, "tong": {k: sum(d[k] for d in cac_ngay) for k in so_khong}}
